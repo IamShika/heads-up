@@ -73,7 +73,8 @@ class ActionService : AccessibilityService() {
         }
         if (offForBank || !isBank(AppEntry(name, "$id/"), BankChoices(this).all())) return
         offForBank = true
-        Toast.makeText(this, "Heads Up is off for $name. Hold both volume keys to turn it on again.", Toast.LENGTH_LONG).show()
+        val how = if (volumeShortcutIsSet(this)) "Hold both volume keys" else "Tap the Heads Up notification"
+        Toast.makeText(this, "Heads Up is off for $name. $how to turn it on again.", Toast.LENGTH_LONG).show()
         disableSelf()
     }
 
@@ -100,6 +101,8 @@ class ActionService : AccessibilityService() {
         Command.WrongApp -> correctLast(apps)
         Command.Cursor -> cursor.start() || askForCamera()
         Command.Click -> cursor.target()?.let(::tap) ?: false
+        Command.Slower -> cursor.isOn.also { if (it) cursor.changeSpeed(0.8f) }
+        Command.Faster -> cursor.isOn.also { if (it) cursor.changeSpeed(1.25f) }
         Command.Reset -> cursor.isOn.also { cursor.reset() }
         Command.Calibrate -> cursor.isOn.also { if (it) cursor.calibrate() }
         Command.Exit -> cursor.isOn.also { cursor.stop() }

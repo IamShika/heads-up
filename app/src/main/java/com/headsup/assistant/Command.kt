@@ -18,6 +18,8 @@ sealed interface Command {
     // These work while the head cursor is on.
     data object Click : Command
     data object Reset : Command
+    data object Slower : Command
+    data object Faster : Command
     data object Calibrate : Command
     data object Exit : Command
 }
@@ -37,6 +39,8 @@ fun parseCommand(text: String): Command? = when (val said = normalize(text)) {
     "cursor" -> Command.Cursor
     "click" -> Command.Click
     "reset" -> Command.Reset
+    "slower" -> Command.Slower
+    "faster" -> Command.Faster
     "calibrate" -> Command.Calibrate
     "exit" -> Command.Exit
     else -> when {

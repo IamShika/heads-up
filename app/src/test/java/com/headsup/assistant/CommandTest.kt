@@ -70,6 +70,9 @@ class CommandTest {
         assertEquals(Command.ScrollUp, parseCommand("up"))
         assertEquals(Command.ScrollDown, parseCommand("down"))
         assertEquals(Command.Click, parseCommand("click"))
+        assertEquals(Command.Slower, parseCommand("slower"))
+        assertEquals(Command.Faster, parseCommand("faster"))
+        assertTrue(listOf("slower", "faster").all { it in CURSOR_PHRASES })
         assertEquals(Command.Exit, parseCommand("exit"))
     }
 

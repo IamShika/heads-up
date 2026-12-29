@@ -37,3 +37,11 @@ fun accessibilitySettings(context: Context): Intent {
     return Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key", me)
         .putExtra(":settings:show_fragment_args", mark).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }
+
+/** False also if the phone does not tell. */
+fun volumeShortcutIsSet(context: Context): Boolean = try {
+    val chosen = android.provider.Settings.Secure.getString(context.contentResolver, "accessibility_shortcut_target_service")
+    chosen != null && context.packageName in chosen
+} catch (e: SecurityException) {
+    false
+}

@@ -21,7 +21,7 @@ val FIXED_PHRASES = listOf("screenshot", "screen shot", "take a screenshot", "ta
 val REMOTE_PHRASES = listOf("scroll down", "scroll up", "double tap", "stop")
 
 /** What works while the head cursor is on, also without "heads up". */
-val CURSOR_PHRASES = listOf("click", "reset", "up", "down", "exit", "calibrate", "go back", "go home") + REMOTE_PHRASES
+val CURSOR_PHRASES = listOf("click", "reset", "slower", "faster", "up", "down", "exit", "calibrate", "go back", "go home") + REMOTE_PHRASES
 
 /** TikTok can be heard as one word or as two, so every form is listened for. */
 fun spokenForms(label: String): Set<String> {

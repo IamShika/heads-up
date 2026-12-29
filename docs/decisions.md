@@ -28,3 +28,4 @@
 - The cursor snaps to buttons. That needs screen content access, which earlier versions did without. Only positions are used, only while the cursor is on.
 - A real Android mouse needs a permission that only system apps get.
 - Floating windows on OPPO, OnePlus and realme use window mode 100. Other phones get the standard mode 5.
+- The cursor follows how the head moves, not where it points. Pointing directly was too fast and every sway moved it.

@@ -25,7 +25,8 @@ Say "stop" to end it, or "heads up" for another command. It also ends when the p
 
 Allow the camera in the app once. Say "heads up", then "cursor". The first time, point your nose at each of the 5 dots.
 A green ring fills while you hold still, and afterwards you can touch each dot to check. The cursor snaps to buttons and icons.
-Move it with your head and say: click, double tap, up, down, go back, go home, reset, calibrate or exit.
+Move it with your head and say: click, double tap, up, down, slower, faster, go back, go home, reset, calibrate or exit.
+The cursor moves like a mouse: slow head moves are for aiming, quick ones for travelling. "Reset" puts it in the middle.
 "Click" hits the place where the cursor was just before you spoke.
 The camera is on only while the cursor is on. No picture is saved. After 30 seconds without a face, the cursor turns off.
 

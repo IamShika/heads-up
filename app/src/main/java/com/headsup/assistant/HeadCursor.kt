@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** The cursor that follows the nose, snaps to buttons, and its calibration. Main thread only. */
 class HeadCursor(private val service: AccessibilityService, private val say: (String) -> Unit) {
@@ -28,6 +29,8 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
     private var toCheck = emptySet<Point>()
     private var checkUntil = 0L
     private var smoother = Smoother()
+    private var speed = saved.getFloat("speed", 0.6f)
+    private var mover = Mover(speed)
     private var head: Point? = null
     private var held: Box? = null
     private var trail = Trail()
@@ -41,6 +44,8 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
         if (service.checkSelfPermission(CAMERA) != PERMISSION_GRANTED) return false
         map = HeadMap.fromText(saved.getString("map", null))
         if (map == null) calibrate()
+        smoother = Smoother()
+        mover = Mover(speed)
         trail = Trail()
         held = null
         faceSeenAt = SystemClock.uptimeMillis()
@@ -67,11 +72,17 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
         calibration = Calibration()
     }
 
-    /** Makes the way the head is held now the middle of the screen. */
+    /** Puts the cursor back in the middle of the screen. */
     fun reset() {
-        head?.let { map = map?.centredAt(it) }
-        smoother = Smoother()
+        mover = Mover(speed)
         held = null
+    }
+
+    fun changeSpeed(times: Float) {
+        speed = (speed * times).coerceIn(0.2f, 2f)
+        saved.edit().putFloat("speed", speed).apply()
+        mover = Mover(speed, mover.place)
+        say("Speed ${(speed * 100).roundToInt()}%")
     }
 
     /**
@@ -102,12 +113,17 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
         if (dots != null) {
             dots.add(now, time)
             if (dots.dot == null) return finish(dots, time)
-            screen.show(Scene.Calibrating(dots.dot!!, dots.number, dots.progress, now?.let(dots::pointer)?.let { smooth(it, time) }, now != null))
+            screen.show(Scene.Calibrating(dots.dot!!, dots.number, dots.progress, now?.let(dots::pointer)?.let { onScreen(smoother.next(it, time)) }, now != null))
             return
         }
-        val place = now?.let { head -> map?.toScreen(head) }?.let { smooth(it, time) }
-        if (toCheck.isNotEmpty()) return check(screen, place, time)
+        val pointsAt = now?.let { map?.toScreen(it) }?.let { smoother.next(it, time) }
+        if (toCheck.isNotEmpty()) return check(screen, pointsAt?.let(::onScreen), time)
 
+        if (pointsAt == null) {
+            mover.lift()
+            smoother = Smoother() // Or it would slide from the old place to the new one.
+        }
+        val place = pointsAt?.let { mover.next(it, time) }
         if (place != null) {
             val corner = IntArray(2).also(screen::getLocationOnScreen)
             val at = Point(corner[0] + place.x * (screen.width - 1), corner[1] + place.y * (screen.height - 1))
@@ -117,7 +133,7 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
         screen.show(Scene.Pointing(place, held))
     }
 
-    private fun smooth(at: Point, time: Long) = smoother.next(Point(at.x.coerceIn(0f, 1f), at.y.coerceIn(0f, 1f)), time)
+    private fun onScreen(at: Point) = Point(at.x.coerceIn(0f, 1f), at.y.coerceIn(0f, 1f))
 
     private fun finish(dots: Calibration, time: Long) {
         val result = dots.result()
@@ -137,7 +153,10 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
     }
 
     private fun check(screen: CursorView, place: Point?, time: Long) {
-        if (place != null) toCheck = toCheck.filterNot { hypot(it.x - place.x, (it.y - place.y) * 2) < TOUCH }.toSet()
+        if (place != null) {
+            toCheck = toCheck.filterNot { hypot(it.x - place.x, (it.y - place.y) * 2) < TOUCH }.toSet()
+            mover = Mover(speed, place) // The cursor goes on from here.
+        }
         if (time > checkUntil) toCheck = emptySet()
         screen.show(Scene.Checking(toCheck, place, map!!.quality))
     }

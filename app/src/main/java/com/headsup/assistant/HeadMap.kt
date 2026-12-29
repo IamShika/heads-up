@@ -17,12 +17,6 @@ class HeadMap private constructor(private val n: FloatArray, private val miss: F
 
     fun toScreen(head: Point) = Point(n[0] * head.x + n[1] * head.y + n[2], n[3] * head.x + n[4] * head.y + n[5])
 
-    /** The same movement, but with the way the head is held now as the middle of the screen. */
-    fun centredAt(head: Point): HeadMap {
-        val now = toScreen(head)
-        return HeadMap(n.copyOf().also { it[2] += 0.5f - now.x; it[5] += 0.5f - now.y })
-    }
-
     fun toText() = n.joinToString(" ")
 
     companion object {

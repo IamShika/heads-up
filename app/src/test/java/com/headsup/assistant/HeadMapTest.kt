@@ -30,11 +30,6 @@ class HeadMapTest {
         assertNull(HeadMap.fit(listOf(heads[1], heads[0], heads[4], heads[2], heads[3]).zip(CALIBRATION_DOTS)))
     }
 
-    @Test fun `reset puts the cursor in the middle for the way the head is held now`() {
-        val now = headFor(Point(0.8f, 0.3f))
-        assertNear(Point(0.5f, 0.5f), map.centredAt(now).toScreen(now))
-    }
-
     @Test fun `is saved and loaded, and broken text is ignored`() {
         assertNear(map.toScreen(Point(0.1f, -0.1f)), HeadMap.fromText(map.toText())!!.toScreen(Point(0.1f, -0.1f)), 0.0001f)
         assertNull(HeadMap.fromText("1 2 three"))
