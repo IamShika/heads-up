@@ -10,7 +10,7 @@ A free, offline voice assistant for Android 10 and newer. Say "heads up", wait f
 | scroll down, scroll up | Swipes the screen |
 | wrong app | Shows the choices again after the wrong app opened |
 
-When the 3 choices show, say "one", "two", "three" or "none", or tap. The app remembers your pick.
+Each choice shows its icon and package name. Say "one", "two", "three" or "none", or tap. The app remembers your pick.
 
 ## Install
 

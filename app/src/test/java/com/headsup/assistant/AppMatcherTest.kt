@@ -73,4 +73,10 @@ class AppMatcherTest {
         assertEquals(listOf(canva, app("Camera")), match.top.take(2))
         assertEquals(3, match.top.size)
     }
+
+    @Test fun `a pick between two apps with the same name is not asked again`() {
+        val twins = listOf(app("YouTube", "official"), app("YouTube", "other"))
+        assertTrue(chooseApp("you tube", twins, learned = null) is Match.Unsure)
+        assertEquals(Match.Sure(twins[1]), chooseApp("you tube", twins, learned = twins[1]))
+    }
 }

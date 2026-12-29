@@ -1,18 +1,24 @@
 package com.headsup.assistant
 
 /** One icon in the app drawer. The component is its exact address, because one package can have several icons. */
-data class AppEntry(val label: String, val component: String)
+data class AppEntry(val label: String, val component: String) {
+    val packageName get() = component.substringBefore('/')
+}
 
 sealed interface Match {
     data class Sure(val app: AppEntry) : Match
     data class Unsure(val top: List<AppEntry>) : Match
 }
 
-/** A learned pick wins, unless the words are also another app's real name. Then the user chooses. */
+/**
+ * A learned pick wins, also between two apps with the same name. Only when the words are another app's
+ * real name and not the learned app's own (Canva learned as "camera") does the user choose again.
+ */
 fun chooseApp(heard: String, apps: List<AppEntry>, learned: AppEntry?): Match {
     if (learned == null) return matchApp(heard, apps)
     val others = apps - learned
-    if (others.none { letters(it.label) == letters(heard) }) return Match.Sure(learned)
+    val saysName = { app: AppEntry -> letters(app.label) == letters(heard) }
+    if (saysName(learned) || others.none(saysName)) return Match.Sure(learned)
     return Match.Unsure(listOf(learned) + closest(heard, others).take(2))
 }
 
