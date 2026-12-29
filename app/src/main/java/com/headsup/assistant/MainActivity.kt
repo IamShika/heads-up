@@ -12,13 +12,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.widget.Button
+import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 
 /** Setup steps, Start and Stop, and the learned names. */
 class MainActivity : Activity() {
+    private val ui by lazy { Ui(this) }
     private lateinit var page: LinearLayout
     private val main = Handler(Looper.getMainLooper())
     private var drawn: Any? = null
@@ -32,7 +33,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 48, 48, 48) }
+        // Side space grows on wide screens, so lines stay easy to read.
+        val side = maxOf(ui.dp(20), (resources.displayMetrics.widthPixels - ui.dp(600)) / 2)
+        page = ui.column().apply { setPadding(side, ui.dp(24), side, ui.dp(32)) }
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(page) })
     }
 
@@ -59,36 +62,74 @@ class MainActivity : Activity() {
         page.removeAllViews()
         drawn = state()
         val actionsOn = ActionService.instance != null
-        text("Heads Up", 28f)
-        text("Say \"heads up\", wait for the beep, then say a command. Everything stays on this phone.")
-
-        text("1. Microphone: ${if (micGranted()) "on" else "needed"}", 20f)
-        if (!micGranted()) button("Allow microphone and notifications") { askPermissions() }
-
-        text("2. Accessibility access: ${if (actionsOn) "on" else "needed"}", 20f)
-        if (!actionsOn) {
-            text("Lets the app take screenshots, go back, go home, scroll and open apps for you. It cannot read your screen.")
-            text("If the switch is grey, tap it once and close the message. Then open App settings below, tap the three dots, " +
-                "and choose \"Allow restricted settings\". Then come back and turn the switch on.")
-            button("Open Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            button("App settings") { openAppSettings() }
+        page.add(ui.headline("Heads Up"))
+        drawStatus(canStart = micGranted() && actionsOn)
+        if (!micGranted()) drawStep("Allow the microphone", "Heads Up listens on this phone only. It has no internet access.") {
+            add(ui.primaryButton("Allow microphone and notifications") { askPermissions() })
         }
+        if (!actionsOn) drawStep("Turn on Accessibility access",
+            "Lets the app take screenshots, go back, go home, scroll, tap and open apps for you. It cannot read your screen.\n\n" +
+                "If the switch is grey, tap it once and close the message. Then open App settings, tap the three dots, " +
+                "and choose \"Allow restricted settings\". Then come back and turn the switch on.") {
+            add(ui.primaryButton("Open Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+            add(ui.textButton("App settings") { openAppSettings() }, above = 4)
+        }
+        drawCommands()
+        drawLearnedNames()
+    }
 
+    private fun drawStatus(canStart: Boolean) {
         val status = ListenService.status
-        text("3. Status: ${status ?: "off"}", 20f)
-        if (status != null) button("Stop") { ListenService.stop(this) }
-        else button("Start", enabled = micGranted() && actionsOn) { ListenService.start(this) }
+        val listening = status == ListenService.READY
+        val color = if (listening) R.color.on_state else R.color.on_surface
+        page.add(ui.column().apply {
+            background = ui.shape(if (listening) R.color.state else R.color.group, 28)
+            setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(24))
+            add(ui.text(status ?: "Off", 24f, color).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
+            val hint = when {
+                listening -> "Wait for the beep before the command."
+                status == null && canStart -> "Press Start to listen for \"heads up\"."
+                status == null -> "Finish the setup below first."
+                else -> null // The other statuses say it all.
+            }
+            if (hint != null) add(ui.text(hint, 16f, color), above = 4)
+            if (status != null) add(ui.primaryButton("Stop") { ListenService.stop(this@MainActivity) }, above = 20)
+            else add(ui.primaryButton("Start") { ListenService.start(this@MainActivity) }.apply {
+                isEnabled = canStart
+                alpha = if (canStart) 1f else 0.38f
+            }, above = 20)
+        }, above = 20)
+    }
 
-        text("Commands", 20f)
-        text("screenshot\nopen [app name]\ngo back\ngo home\nscroll down\nscroll up\nwrong app")
+    private fun drawStep(title: String, why: String, buttons: LinearLayout.() -> Unit) {
+        page.add(ui.title(title), above = 32)
+        page.add(ui.body(why), above = 4)
+        page.add(ui.column().apply(buttons), above = 16)
+    }
 
-        text("Learned names", 20f)
+    private fun drawCommands() {
+        page.add(ui.title("What you can say"), above = 32)
+        page.add(ui.column().apply {
+            background = ui.shape(R.color.group, 24)
+            setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8))
+            for ((phrase, effect) in COMMANDS) add(ui.row().apply {
+                setPadding(0, ui.dp(10), 0, ui.dp(10))
+                addView(ui.strong(phrase), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(12) })
+                addView(ui.small(effect), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
+            })
+        }, above = 12)
+        page.add(ui.small("After \"scroll down\" or \"scroll up\", keep saying scroll down, scroll up or double tap. " +
+            "It ends with \"stop\" or \"heads up\"."), above = 12)
+    }
+
+    private fun drawLearnedNames() {
+        page.add(ui.title("Learned names"), above = 32)
         val learned = learnedNames(this)
-        if (learned.all().isEmpty()) text("Nothing yet. Your picks appear here.")
-        for ((words, component) in learned.all().toSortedMap()) {
-            text("\"$words\" opens ${labelOf(component)}")
-            button("Delete \"$words\"") { learned.forget(words); draw() }
-        }
+        if (learned.all().isEmpty()) page.add(ui.body("When you pick an app from the choices, the words you said are saved here."), above = 4)
+        for ((words, component) in learned.all().toSortedMap())
+            page.add(ui.appRow("\"$words\"", "opens ${labelOf(component)}\n${component.substringBefore('/')}", ui.iconOf(component)).apply {
+                addView(ui.iconButton(R.drawable.ic_delete, "Forget \"$words\"") { learned.forget(words); draw() })
+            }, above = 4)
     }
 
     private fun micGranted() = checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED
@@ -105,13 +146,16 @@ class MainActivity : Activity() {
         "an app that was removed"
     }
 
-    private fun text(words: String, size: Float = 16f) =
-        page.addView(TextView(this).apply { text = words; textSize = size; setPadding(0, 24, 0, 8) })
-
-    private fun button(label: String, enabled: Boolean = true, onClick: () -> Unit) = page.addView(Button(this).apply {
-        text = label
-        isAllCaps = false
-        isEnabled = enabled
-        setOnClickListener { onClick() }
-    })
+    private companion object {
+        val COMMANDS = listOf(
+            "open [app name]" to "Opens the app",
+            "wrong app" to "Lets you pick again",
+            "screenshot" to "Saves the screen",
+            "scroll down" to "Swipes, then waits for more",
+            "scroll up" to "Swipes, then waits for more",
+            "double tap" to "Taps the middle twice",
+            "go back" to "Like the Back button",
+            "go home" to "Like the Home button",
+        )
+    }
 }

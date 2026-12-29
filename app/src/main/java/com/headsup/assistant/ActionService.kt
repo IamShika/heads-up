@@ -36,7 +36,7 @@ class ActionService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     fun showListening() = panel.showMessage("Listening…")
-    fun showScrollMode() = panel.showMessage("Scroll mode: say \"scroll down\", \"scroll up\", \"double tap\" or \"stop\"")
+    fun showScrollMode() = panel.showMessage("Scroll mode", "Say scroll down, scroll up, double tap or stop")
 
     /** Returns false if it could not be done. */
     fun perform(command: Command, apps: List<AppEntry>): Boolean {

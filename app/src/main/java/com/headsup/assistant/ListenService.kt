@@ -195,7 +195,7 @@ class ListenService : Service() {
             ActionService.instance == null -> "Accessibility access is off. Tap to fix."
             gate == Gate.PAUSED_OTHER_APP -> "Paused: another app is using the microphone"
             gate == Gate.OFF_SCREEN -> "Resting while the phone is locked"
-            else -> "Say \"heads up\", then a command"
+            else -> READY
         })
         return !stopping && gate == Gate.LISTEN && ActionService.instance != null
     }
@@ -286,6 +286,7 @@ class ListenService : Service() {
         /** What the service is doing now, or null while it is off. */
         @Volatile var status: String? = null
             private set
+        const val READY = "Say \"heads up\", then a command"
         private const val ACTION_STOP = "stop"
         private const val CHANNEL = "listening"
         private const val NOTIFICATION = 1

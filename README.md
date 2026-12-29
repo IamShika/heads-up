@@ -7,10 +7,14 @@ A free, offline voice assistant for Android 10 and newer. Say "heads up", wait f
 | screenshot | Takes a screenshot |
 | open [app name] | Opens the app, or shows the 3 closest names |
 | go back, go home | Same as the Back and Home buttons |
-| scroll down, scroll up | Swipes the screen |
+| scroll down, scroll up | Swipes the screen and starts scroll mode |
+| double tap | Taps the middle of the screen twice |
 | wrong app | Shows the choices again after the wrong app opened |
 
 Each choice shows its icon and package name. Say "one", "two", "three" or "none", or tap. The app remembers your pick.
+
+In scroll mode you do not need "heads up". Keep saying "scroll down", "scroll up" or "double tap".
+Say "stop" to end it, or "heads up" for another command. It also ends when the phone locks or another app needs the microphone.
 
 ## Install
 
@@ -27,7 +31,7 @@ After the phone restarts, open Heads Up and press Start again. Android does not 
 
 - The app has no internet permission, so it cannot send anything.
 - Sound is never saved.
-- Accessibility access is used to take screenshots, press Back and Home, swipe, open apps and draw the choices. The app cannot read the screen.
+- Accessibility access is used to take screenshots, press Back and Home, swipe, tap, open apps and draw the choices. The app cannot read the screen.
 
 ## Limits
 

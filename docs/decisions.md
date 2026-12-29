@@ -13,3 +13,6 @@
 - scroll always uses a swipe, never screen content — the app then does not need permission to read the screen at all — cost if wrong: a swipe can move a map or slider under the finger
 - added ChoicePanel.kt and Phone.kt — keeps drawing and app lists out of ActionService — cost if wrong: none
 - minor findings 5 to 9 were fixed too — a beginner would see "on" while the app cannot hear yet — cost if wrong: none
+- A pick between two apps with the same name is final; it asks again only when the words are another app's real name and not the learned app's own.
+- Scroll mode has no time limit, as the user asked. Only complete phrases count, so other talk does not scroll.
+- Colors follow the wallpaper on Android 12 and newer, with a fixed blue set for older phones.
