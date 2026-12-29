@@ -1,7 +1,5 @@
 package com.headsup.assistant
 
-import kotlin.math.sqrt
-
 data class MicState(val screenOn: Boolean, val inCall: Boolean, val otherAppRecording: Boolean)
 
 enum class Gate { LISTEN, PAUSED_OTHER_APP, OFF_SCREEN }
@@ -23,7 +21,7 @@ class SoundDetector {
 
     /** Returns the chunks to recognise. Keeps the chunk, so pass a new array each time. */
     fun accept(chunk: ShortArray): List<ShortArray> {
-        val level = loudness(chunk)
+        val level = rms(chunk)
         val loud = level > noiseFloor * LOUD_RATIO
         // The floor drops at once and rises slowly, so speech stands out but a steady hum fades away.
         noiseFloor = minOf(level, noiseFloor * FLOOR_RISE).coerceAtLeast(MIN_FLOOR)
@@ -37,8 +35,6 @@ class SoundDetector {
         chunksLeft--
         return (before + chunk).also { before.clear() }
     }
-
-    private fun loudness(chunk: ShortArray) = sqrt(chunk.sumOf { it.toDouble() * it } / chunk.size)
 
     private companion object {
         const val MIN_FLOOR = 60.0

@@ -133,7 +133,11 @@ class ListenService : Service() {
                     releaseMic()
                     sleepUntilChange()
                 } else if (hearing.waitForWake()) {
-                    while (takeCommand(hearing)) Unit
+                    do {
+                        wakes++
+                        heard = true
+                    } while (takeCommand(hearing))
+                    heard = false
                 }
             }
             releaseMic()
@@ -216,7 +220,7 @@ class ListenService : Service() {
             return null
         }
         val chunk = ShortArray(CHUNK)
-        if ((recorder ?: openMic())?.read(chunk, 0, CHUNK) == CHUNK) return chunk
+        if ((recorder ?: openMic())?.read(chunk, 0, CHUNK) == CHUNK) return chunk.also { loudness = loudness(it) }
         releaseMic()
         sleepUntilChange() // Without a pause, a broken microphone would be retried nonstop.
         return null
@@ -258,6 +262,7 @@ class ListenService : Service() {
         recorder?.release()
         recorder = null
         ownSession = null
+        loudness = 0f
     }
 
     private fun checkRecordings(configs: List<AudioRecordingConfiguration>) {
@@ -339,6 +344,13 @@ class ListenService : Service() {
             private set
         /** What was heard last and what came of it, so a problem can be seen on the phone. */
         @Volatile var lastCommand: String? = null
+            private set
+        /** For the orb: how loud it is now, if "heads up" was heard and a command may follow, and how often it was heard. */
+        @Volatile var loudness = 0f
+            private set
+        @Volatile var heard = false
+            private set
+        @Volatile var wakes = 0
             private set
         const val READY = "Say \"heads up\", then a command"
         private const val OFF_FOR_BANK = "Off for your bank app. Tap here to turn it on again."

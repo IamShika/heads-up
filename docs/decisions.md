@@ -29,3 +29,7 @@
 - A real Android mouse needs a permission that only system apps get.
 - Floating windows on OPPO, OnePlus and realme use window mode 100. Other phones get the standard mode 5.
 - The cursor follows how the head moves, not where it points. Pointing directly was too fast and every sway moved it.
+- 1.0-b is a space theme, as the user asked: always dark, with the planet and buttons in the wallpaper color. The light look is gone.
+- The planet is drawn by a shader (res/raw/orb.agsl) on Android 13 and newer. Older phones, and phones that refuse the shader, get plain gradients.
+- The planet moves only while the app is open, and stands still while listening is off, to save battery. It gets one loudness number from the microphone, never the sound.
+- The first setup can be skipped and shown again. It ends when "heads up" was really heard, because that proves everything works.

@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.text.LineBreaker
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -34,6 +35,10 @@ class Ui(private val context: Context) {
     }
 
     fun primaryButton(label: String, onClick: () -> Unit) = button(label, R.color.on_primary, shape(R.color.primary, 28), onClick)
+        .apply { minHeight = dp(56); setPadding(dp(24), 0, dp(24), 0) }
+
+    /** For the less important of two buttons. */
+    fun quietButton(label: String, onClick: () -> Unit) = button(label, R.color.on_state, shape(R.color.state, 28), onClick)
         .apply { minHeight = dp(56); setPadding(dp(24), 0, dp(24), 0) }
 
     fun textButton(label: String, onClick: () -> Unit) = button(label, R.color.primary, null, onClick)
@@ -75,6 +80,12 @@ class Ui(private val context: Context) {
         context.packageManager.getActivityIcon(ComponentName.unflattenFromString(component)!!)
     } catch (e: PackageManager.NameNotFoundException) {
         context.packageManager.defaultActivityIcon // The app was removed.
+    }
+
+    /** Words in the middle of the page. */
+    fun <T : TextView> centered(view: T) = view.apply {
+        gravity = Gravity.CENTER
+        breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED // No single word on the last line.
     }
 
     fun row() = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
