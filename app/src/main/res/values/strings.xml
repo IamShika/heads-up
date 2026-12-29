@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Heads Up</string>
+    <string name="accessibility_description">Lets Heads Up take screenshots, go back, go home, scroll, open apps and show its choices when you ask by voice. It cannot read your screen.</string>
+</resources>
