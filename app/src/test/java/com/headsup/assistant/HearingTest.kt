@@ -100,12 +100,8 @@ class HearingTest {
         assertNull("microphone stopped", hearing.hearRemote(REMOTE_PHRASES))
     }
 
-    @Test fun `cursor mode hears click and reports when talking starts, before the words are known`() {
-        val hearing = hearing("silence", "click", "silence")
-        var startedAt = -1
-        assertEquals(listOf(Command.Click), hearing.hearRemote(CURSOR_PHRASES, onSpeechStart = { startedAt = chunksRead }))
-        assertTrue("started at $startedAt, understood at $chunksRead", startedAt in 120..127 && chunksRead > startedAt)
-    }
+    @Test fun `cursor mode hears click`() =
+        assertEquals(listOf(Command.Click), hearing("silence", "click", "silence").hearRemote(CURSOR_PHRASES))
 
     @Test fun `cursor mode ends when the cursor is switched off`() =
         assertNull(hearing("silence", "click").hearRemote(CURSOR_PHRASES, stillOn = { chunksRead < 10 }))

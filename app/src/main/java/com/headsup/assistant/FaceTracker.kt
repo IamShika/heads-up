@@ -48,9 +48,8 @@ class FaceTracker(
     fun stop() {
         stopped = true
         worker.post {
-            camera?.close()
-            pictures?.close()
-            landmarker?.close()
+            // Closing can fail after an earlier error, and that must not end the whole app.
+            for (part in listOf(camera, pictures, landmarker)) runCatching { part?.close() }
             thread.quitSafely()
         }
     }
@@ -127,7 +126,7 @@ class FaceTracker(
         fail(e)
     } catch (e: RuntimeException) {
         fail(e)
-    } catch (e: UnsatisfiedLinkError) {
+    } catch (e: LinkageError) {
         fail(e)
     }
 

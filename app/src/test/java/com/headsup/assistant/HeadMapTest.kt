@@ -80,6 +80,14 @@ class HeadMapTest {
         assertTrue("after half a second at ${out.x}", out.x > 0.87f)
     }
 
+    @Test fun `click aims where the cursor was before the word was said`() {
+        val trail = Trail()
+        assertNull(trail.at(0))
+        for (t in 0L..5000L step 33) trail.add(Point(t / 5000f, 0.5f), t)
+        assertEquals(3800 / 5000f, trail.at(3800)!!.x, 0.01f)
+        assertEquals("too long ago gives the oldest known place", 2000 / 5000f, trail.at(0)!!.x, 0.02f)
+    }
+
     @Test fun `camera pictures are turned upright`() {
         // 3 wide, 2 high, with 1 extra byte at the end of each row, as cameras often send.
         val picture = byteArrayOf(1, 2, 3, 99, 4, 5, 6, 99)

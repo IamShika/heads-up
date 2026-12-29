@@ -68,16 +68,14 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
     /**
      * Scroll and cursor mode: waits for the next commands, with no time limit and no "heads up" needed.
      * An empty list means "heads up" was said. Null means the microphone or the mode itself had to stop.
-     * [onSpeechStart] runs when somebody starts to talk, about a second before the words are understood.
      */
-    fun hearRemote(phrases: List<String>, stillOn: () -> Boolean = { true }, onSpeechStart: () -> Unit = {}): List<Command>? =
+    fun hearRemote(phrases: List<String>, stillOn: () -> Boolean = { true }): List<Command>? =
         recognizer(grammar(phrases + WAKE_PHRASE)).use { recognizer ->
         val detector = SoundDetector()
         var hearing = false
         while (true) {
             if (!stillOn()) return null
             val sound = detector.accept(read() ?: return null)
-            if (sound.isNotEmpty() && !hearing) onSpeechStart()
             val texts = mutableListOf<String>()
             for (chunk in sound) {
                 if (recognizer.acceptWaveForm(chunk, chunk.size)) texts += textIn(recognizer.result)

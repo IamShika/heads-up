@@ -22,7 +22,7 @@ class BankActivity : Activity() {
         val page = ui.column().apply { fitsSystemWindows = true }
         val list = ListView(this).apply { divider = null }
         for ((words, above) in listOf(ui.headline("Bank apps") to 24,
-            ui.body("Heads Up pauses inside the apps you turn on here: no listening, no cursor. It starts again when you leave.") to 8)) {
+            ui.body("Heads Up stops listening inside the apps you turn on here, and starts again when you leave.") to 8)) {
             words.setPadding(ui.dp(20), 0, ui.dp(20), 0)
             page.add(words, above)
         }
@@ -31,7 +31,7 @@ class BankActivity : Activity() {
         // Loading every app name can take a second, so not on the main thread.
         thread {
             val choices = BankChoices(this).all()
-            val apps = installedApps(this).distinctBy { it.packageName }
+            val apps = installedApps(this).distinctBy { it.packageName }.filter { it.packageName != packageName }
                 .sortedWith(compareBy({ !isBank(it, choices) }, { it.label.lowercase() }))
             runOnUiThread { if (!isDestroyed) list.adapter = Rows(apps) }
         }

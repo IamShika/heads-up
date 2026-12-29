@@ -20,3 +20,8 @@
 - Robolectric was added for tests only. Version 0.3 passed width and height where Android expects window type and options, and nothing here checked the window itself.
 - Timers run in the phone's clock app. A timer sentence with any unclear word is refused, never guessed.
 - "Go back" needed very clear speech on a real phone, so "back" and "home" alone work too. "Last heard" on the main screen shows what went wrong.
+- The head moves the cursor, not the eyes: steadier with a hand-held phone. The voice clicks.
+- "Click" uses the place from 1.2 seconds ago. Marking the start of speech failed with background noise.
+- Heads Up only stops listening in bank apps. It does not hide from banks or work around their checks.
+- MediaPipe is used without Google's usage reporting. CCTDestination.kt is a stand-in that sends nothing.
+- "Timer stop" cannot cancel a running timer directly, because Android offers no such request.

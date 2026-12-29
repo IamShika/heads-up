@@ -120,6 +120,21 @@ class Smoother {
     }
 }
 
+/** Where the cursor was during the last seconds. */
+class Trail {
+    private val places = ArrayDeque<Pair<Long, Point>>()
+
+    fun add(place: Point, timeMs: Long) {
+        places.addLast(timeMs to place)
+        while (timeMs - places.first().first > KEEP_MS) places.removeFirst()
+    }
+
+    /** The place at that time, or the oldest one still known. Null if there is none. */
+    fun at(timeMs: Long): Point? = (places.lastOrNull { it.first <= timeMs } ?: places.firstOrNull())?.second
+
+    private companion object { const val KEEP_MS = 3000 }
+}
+
 /** Turns a black and white camera picture upright. Each result is one opaque gray pixel. */
 fun uprightGray(gray: ByteArray, rowStride: Int, width: Int, height: Int, degrees: Int): IntArray {
     // Where the first pixel goes, and how far to move for the next column and the next row.

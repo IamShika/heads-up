@@ -59,7 +59,6 @@ class ActionService : AccessibilityService() {
     fun showDot() = panel.showDot()
     fun fadeDot() = panel.fadeOut()
     fun showScrollMode() = panel.showMessage("Scroll mode")
-    fun markAim() = cursor.markAim()
     fun stopCursor() = cursor.stop()
 
     /** Returns false if it could not be done. */
@@ -95,6 +94,7 @@ class ActionService : AccessibilityService() {
     }
 
     private fun say(message: String) {
+        if (waitingForChoice) return // The choices are more important than a message.
         panel.showMessage(message)
         panel.fadeOut(afterMillis = 3000)
     }
@@ -196,7 +196,7 @@ class ActionService : AccessibilityService() {
 
     /** Two short taps, 100 ms apart, at the cursor or in the middle of the screen. */
     private fun doubleTap(): Boolean {
-        val path = cursor.target()?.let { Path().apply { moveTo(it.x, it.y) } } ?: middle(0.5f)
+        val path = if (!cursor.isOn) middle(0.5f) else cursor.target()?.let { Path().apply { moveTo(it.x, it.y) } } ?: return false
         return touch(GestureDescription.StrokeDescription(path, 0, 50), GestureDescription.StrokeDescription(path, 150, 50))
     }
 

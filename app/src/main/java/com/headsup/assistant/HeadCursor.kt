@@ -13,7 +13,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
 
-/** The cursor that follows the nose, and its calibration. Main thread only, except [markAim]. */
+/** The cursor that follows the nose, and its calibration. Main thread only. */
 class HeadCursor(private val service: AccessibilityService, private val say: (String) -> Unit) {
     private val saved = service.getSharedPreferences("head_cursor", Context.MODE_PRIVATE)
     private var tracker: FaceTracker? = null
@@ -22,10 +22,9 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
     private var calibration: Calibration? = null
     private var smoother = Smoother()
     private var head: Point? = null
-    @Volatile private var aim: Aim? = null
-    @Volatile private var place = Point(0.5f, 0.5f)
-
-    private class Aim(val place: Point, val time: Long)
+    private var place = Point(0.5f, 0.5f)
+    private var trail = Trail()
+    private var faceSeenAt = 0L
 
     val isOn get() = tracker != null
 
@@ -35,6 +34,8 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
         if (service.checkSelfPermission(CAMERA) != PERMISSION_GRANTED) return false
         map = HeadMap.fromText(saved.getString("map", null))
         if (map == null) calibrate()
+        trail = Trail()
+        faceSeenAt = SystemClock.uptimeMillis()
         view = CursorView(service).also { service.getSystemService(WindowManager::class.java).addView(it, fullScreen()) }
         tracker = FaceTracker(service, ::follow) { stop(); say("Head tracking stopped") }.also { it.start() }
         draw()
@@ -58,15 +59,14 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
         smoother = Smoother()
     }
 
-    /** Remembers the place when speech starts, because the head moves while saying "click". Any thread. */
-    fun markAim() { aim = Aim(place, SystemClock.uptimeMillis()) }
-
-    /** Where to click, in screen pixels, or null while calibrating. */
+    /**
+     * Where to click, in screen pixels, or null while calibrating. The head moves while saying "click", and
+     * understanding the word takes time, so this is the place from just before the word.
+     */
     fun target(): Point? {
         val screen = view ?: return null
         if (calibration != null) return null
-        val at = aim?.takeIf { SystemClock.uptimeMillis() - it.time < AIM_LASTS }?.place ?: place
-        aim = null
+        val at = trail.at(SystemClock.uptimeMillis() - WORD_TIME) ?: return null
         val corner = IntArray(2).also(screen::getLocationOnScreen)
         screen.flash()
         return Point(corner[0] + at.x * (screen.width - 1), corner[1] + at.y * (screen.height - 1))
@@ -75,12 +75,19 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
     private fun follow(now: Point?) {
         head = now
         val time = SystemClock.uptimeMillis()
+        if (now != null) faceSeenAt = time
+        if (time - faceSeenAt > GIVE_UP_AFTER) {
+            stop()
+            say("Cursor off: no face seen")
+            return
+        }
         val dots = calibration
         if (dots != null) {
             dots.add(now, time)
             if (dots.dot == null) finish(dots)
         } else if (now != null) {
             map?.let { place = smoother.next(it.toScreen(now).run { Point(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f)) }, time) }
+            trail.add(place, time)
         }
         draw()
     }
@@ -105,7 +112,8 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
         WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, // Moving the head does not count as using the phone.
         PixelFormat.TRANSLUCENT,
     ).apply {
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -113,7 +121,9 @@ class HeadCursor(private val service: AccessibilityService, private val say: (St
     }
 
     private companion object {
-        const val AIM_LASTS = 2500L // Longer than any command. Older means a noise, not a command.
+        // shortcut: "click" was understood 1.0 to 1.3 seconds after it began in tests. Adjust after trying on a real phone.
+        const val WORD_TIME = 1200L
+        const val GIVE_UP_AFTER = 30_000L // The camera and a lit screen use a lot of battery.
     }
 }
 
@@ -166,8 +176,14 @@ class CursorView(context: Context) : View(context) {
         canvas.drawCircle(at.x * width, at.y * height, ui.dp(radius).toFloat(), paint)
     }
 
+    /** White words on a dark plate, readable over any app. */
     private fun write(canvas: Canvas, text: String, height: Float) {
-        words.setShadowLayer(ui.dp(4).toFloat(), 0f, ui.dp(1).toFloat(), Color.BLACK)
-        canvas.drawText(text, width / 2f, this.height * height, words)
+        val baseline = this.height * height
+        val half = words.measureText(text) / 2 + ui.dp(14)
+        val round = ui.dp(18).toFloat()
+        paint.color = Color.argb(191, 0, 0, 0)
+        canvas.drawRoundRect(width / 2f - half, baseline + words.ascent() - ui.dp(6), width / 2f + half, baseline + words.descent() + ui.dp(6),
+            round, round, paint)
+        canvas.drawText(text, width / 2f, baseline, words)
     }
 }

@@ -195,35 +195,29 @@ class ListenService : Service() {
         }
     }
 
-    /** Runs until "exit", or until the cursor or the microphone must stop. True means "heads up": the cursor stays on. */
-    private fun cursorMode(hearing: Hearing): Boolean {
-        while (true) {
-            val commands = hearing.hearRemote(CURSOR_PHRASES, stillOn = { ActionService.instance?.cursorOn == true },
-                onSpeechStart = { ActionService.instance?.markAim() })
-            if (commands?.isEmpty() == true) return true
-            for (command in commands.orEmpty()) {
-                onMain { ActionService.instance?.perform(command, apps) ?: false }
-                Thread.sleep(GESTURE_TIME)
-            }
-            if (commands == null || Command.Exit in commands || Command.Stop in commands) {
-                onMain { ActionService.instance?.stopCursor(); true }
-                return false
-            }
-        }
-    }
+    /** Until "exit", or until the cursor stops by itself. */
+    private fun cursorMode(hearing: Hearing) =
+        remoteMode(hearing, CURSOR_PHRASES, stillOn = { ActionService.instance?.cursorOn == true }) { stopCursor() }
 
-    /** Works like a remote control until "stop", "heads up", or the microphone must stop. True means "heads up". */
     private fun scrollMode(hearing: Hearing): Boolean {
         onMain { ActionService.instance?.showScrollMode(); true }
+        return remoteMode(hearing, REMOTE_PHRASES, stillOn = { true }) { closePanel() }
+    }
+
+    /**
+     * Does commands one after another without "heads up", like a remote control, until the user ends it
+     * or the microphone must stop. Returns true if "heads up" was said, so another command follows.
+     */
+    private fun remoteMode(hearing: Hearing, phrases: List<String>, stillOn: () -> Boolean, end: ActionService.() -> Unit): Boolean {
         while (true) {
-            val commands = hearing.hearRemote(REMOTE_PHRASES)
+            val commands = hearing.hearRemote(phrases, stillOn)
             if (commands?.isEmpty() == true) return true
             for (command in commands.orEmpty()) {
                 onMain { ActionService.instance?.perform(command, apps) ?: false }
                 Thread.sleep(GESTURE_TIME) // A new gesture would cut off the one before it.
             }
-            if (commands == null || Command.Stop in commands) {
-                onMain { ActionService.instance?.closePanel(); true }
+            if (commands == null || Command.Stop in commands || Command.Exit in commands) {
+                onMain { ActionService.instance?.end(); true }
                 return false
             }
         }

@@ -6,6 +6,10 @@ A free, offline voice assistant for Android 10 and newer. Say "heads up", wait f
 |---|---|
 | screenshot | Takes a screenshot |
 | open [app name] | Opens the app, or shows the 3 closest names |
+| pop [app name] | Opens the app in a floating window, on phones that have them |
+| timer stop | Silences a ringing timer. For a running one, opens the clock's timer page |
+| lock | Locks the screen |
+| cursor | Starts the head cursor |
 | go back, go home | Same as the Back and Home buttons. "Back" and "home" alone work too |
 | set timer for five minutes | Starts a timer in the phone's clock app, up to 24 hours |
 | scroll down, scroll up | Swipes the screen and starts scroll mode |
@@ -16,6 +20,19 @@ Each choice shows its icon and package name. Say "one", "two", "three" or "none"
 
 In scroll mode you do not need "heads up". Keep saying "scroll down", "scroll up" or "double tap".
 Say "stop" to end it, or "heads up" for another command. It also ends when the phone locks or another app needs the microphone.
+
+## Head cursor
+
+Allow the camera in the app once. Say "heads up", then "cursor". The first time, point your nose at each of the 5 dots.
+Then move the cursor with your head and say: click, double tap, up, down, go back, go home, reset, calibrate or exit.
+"Click" hits the place where the cursor was just before you spoke.
+The camera is on only while the cursor is on. No picture is saved. After 30 seconds without a face, the cursor turns off.
+
+## Bank apps
+
+Heads Up stops listening inside bank apps and starts again when you leave. It marks banks by name; change the list under
+**Choose bank apps**. Some banks refuse to work while any app has Accessibility access. Press **Turn off access** in the
+notification, use the bank, then turn access on again yourself. Android does not let an app do that last step.
 
 ## Install
 
@@ -32,13 +49,15 @@ After the phone restarts, open Heads Up and press Start again. Android does not 
 
 - The app has no internet permission, so it cannot send anything.
 - Sound is never saved.
-- Accessibility access is used to take screenshots, press Back and Home, swipe, tap, open apps and draw the choices. The app cannot read the screen.
+- Accessibility access is used to take screenshots, press Back and Home, swipe, tap, open apps and draw the choices. It sees which app is open, to pause in bank apps, but cannot read the screen.
 
 ## Limits
 
 - It rests while the phone is locked, during calls, and while another app uses the microphone.
 - "Head up" in normal talk can wake it. Nothing happens without a command.
 - App names not written in English letters need **Other app** once.
+
+- Starting to swipe away from a bank app and then staying may end the pause until the bank shows its next page.
 
 ## Speech test results
 
@@ -57,4 +76,4 @@ Needs JDK 17 or newer, Gradle 8.13 or newer and the Android SDK.
     tools/get_model.sh
     gradle testDebugUnitTest assembleDebug
 
-Speech recognition: [Vosk](https://alphacephei.com/vosk/), Apache 2.0.
+Speech recognition: [Vosk](https://alphacephei.com/vosk/), Apache 2.0. Face tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe), Apache 2.0, without its usage reporting.

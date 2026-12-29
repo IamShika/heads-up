@@ -69,10 +69,11 @@ class ActionServiceTest {
         val window = (view.get(cursor) as View).layoutParams as LayoutParams
         assertEquals(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, window.type)
         assertEquals(LayoutParams.MATCH_PARENT to LayoutParams.MATCH_PARENT, window.width to window.height)
-        for ((name, flag) in mapOf("dim" to LayoutParams.FLAG_DIM_BEHIND, "secure" to LayoutParams.FLAG_SECURE,
-            "keep on" to LayoutParams.FLAG_KEEP_SCREEN_ON)) assertEquals(name, 0, window.flags and flag)
+        for ((name, flag) in mapOf("dim" to LayoutParams.FLAG_DIM_BEHIND, "secure" to LayoutParams.FLAG_SECURE)) assertEquals(name, 0, window.flags and flag)
         assertTrue(window.flags and LayoutParams.FLAG_NOT_TOUCHABLE != 0 && window.flags and LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+        assertTrue("head movement does not keep the screen on by itself", window.flags and LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
         assertFalse("no click during the first calibration", service.perform(Command.Click, apps))
+        assertFalse("no double tap either", service.perform(Command.DoubleTap, apps))
         service.perform(Command.Stop, apps)
         assertFalse(service.cursorOn)
         assertNull(view.get(cursor))

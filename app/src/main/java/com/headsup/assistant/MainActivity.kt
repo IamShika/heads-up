@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         draw()
+        allowCameraInService() // It may have been allowed in the phone's settings.
         main.postDelayed(refresh, 1000)
     }
 
@@ -57,8 +58,7 @@ class MainActivity : Activity() {
         // After two refusals Android stops asking, so the only way left is the app's settings page.
         val wanted = if (code == ASK_CAMERA) CAMERA else RECORD_AUDIO
         if (permissions.isNotEmpty() && !granted(wanted) && !shouldShowRequestPermissionRationale(wanted)) openAppSettings()
-        // A running service must tell Android again that it may now use the camera.
-        if (code == ASK_CAMERA && cameraGranted() && ListenService.status != null) ListenService.start(this)
+        allowCameraInService()
         draw()
     }
 
@@ -78,8 +78,9 @@ class MainActivity : Activity() {
             add(ui.primaryButton("Open Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
             add(ui.textButton("App settings") { openAppSettings() }, above = 4)
         }
+        if (!cameraGranted()) drawCursor() // First, so "Allow camera" is easy to find.
         drawCommands()
-        drawCursor()
+        if (cameraGranted()) drawCursor()
         drawBanks()
         drawLearnedNames()
     }
@@ -154,6 +155,9 @@ class MainActivity : Activity() {
                 addView(ui.iconButton(R.drawable.ic_delete, "Forget \"$words\"") { learned.forget(words); draw() })
             }, above = 4)
     }
+
+    /** A running service must tell Android again that it may now use the camera. */
+    private fun allowCameraInService() { if (cameraGranted() && ListenService.status != null) ListenService.start(this) }
 
     private fun granted(permission: String) = checkSelfPermission(permission) == PERMISSION_GRANTED
     private fun micGranted() = granted(RECORD_AUDIO)
