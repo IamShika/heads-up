@@ -1,0 +1,25 @@
+name: Test and build
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - run: tools/get_model.sh
+      - run: gradle testDebugUnitTest assembleRelease
+      - name: The app must not ask for internet access
+        run: |
+          permissions=$("$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump permissions app/build/outputs/apk/release/app-release.apk)
+          echo "$permissions"
+          ! echo "$permissions" | grep -q android.permission.INTERNET

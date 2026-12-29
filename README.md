@@ -1,5 +1,10 @@
 # Heads Up
 
+[![Download the latest version](https://img.shields.io/github/v/release/IamShika/heads-up?include_prereleases&label=LATEST&style=for-the-badge&color=FF9500&logo=android&logoColor=white)](https://github.com/IamShika/heads-up/releases)
+[![Download the stable version](https://img.shields.io/github/v/release/IamShika/heads-up?label=STABLE&style=for-the-badge&color=34C759&logo=android&logoColor=white)](https://github.com/IamShika/heads-up/releases/latest/download/HeadsUp.apk)
+
+**STABLE** downloads the app directly. **LATEST** opens the list of all versions, newest first, including test versions.
+
 A free, offline voice assistant for Android 10 and newer. Say "heads up", wait for the orange dot and the beep (or a buzz when the phone is silent), then say a command.
 
 | Say | Result |
@@ -40,7 +45,7 @@ Without the shortcut, tap the Heads Up notification. Android does not let an app
 
 ## Install
 
-1. Open the APK on your phone and allow installing from that source.
+1. On your phone, press **STABLE** above. Open the downloaded file and allow installing from that source.
 2. Open Heads Up and press **Allow microphone and notifications**.
 3. Press **Open Accessibility settings**, find Heads Up and turn it on.
    If the switch is grey, tap it once and close the message. Then open **App settings** in Heads Up, tap the three dots,
@@ -78,6 +83,6 @@ Measured with 5 computer-made voices, not real people, on 2026-12-29:
 Needs JDK 17 or newer, Gradle 8.13 or newer and the Android SDK.
 
     tools/get_model.sh
-    gradle testDebugUnitTest assembleDebug
+    gradle testDebugUnitTest assembleRelease
 
-Speech recognition: [Vosk](https://alphacephei.com/vosk/), Apache 2.0. Face tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe), Apache 2.0, without its usage reporting.
+Speech recognition: [Vosk](https://alphacephei.com/vosk/), Apache 2.0. Face tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe), Apache 2.0, without its usage reporting. [JNA](https://github.com/java-native-access/jna), Apache 2.0 or LGPL 2.1.

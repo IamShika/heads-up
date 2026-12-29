@@ -10,12 +10,18 @@ android {
         applicationId = "com.headsup.assistant"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8-test"
+        versionCode = 9
+        versionName = "1.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     androidResources { noCompress += "task" }
     testOptions { unitTests.isIncludeAndroidResources = true }
+    buildTypes {
+        release {
+            // Signed with the key in ~/.android/debug.keystore. An update installs only if that file is the same, so keep a copy.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
