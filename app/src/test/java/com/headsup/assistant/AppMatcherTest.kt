@@ -1,0 +1,51 @@
+package com.headsup.assistant
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppMatcherTest {
+    private fun app(label: String, id: String = label) = AppEntry(label, "pkg.$id")
+    private val phone = listOf("TikTok", "YouTube", "YouTube Music", "Camera", "CapCut", "Capital", "Chrome",
+        "Settings", "Spotify", "WhatsApp", "Zoom", "Sea", "Facebook", "Messenger").map { app(it) }
+
+    private fun assertSure(label: String, heard: String) =
+        assertEquals("heard '$heard'", Match.Sure(app(label)), matchApp(heard, phone))
+
+    @Test fun `split or misspelled names open the right app`() {
+        assertSure("TikTok", "tick tock")
+        assertSure("YouTube", "you tube")
+        assertSure("CapCut", "cap cut")
+        assertSure("Camera", "camera")
+        assertSure("Facebook", "face book")
+    }
+
+    @Test fun `exact name wins even when another app sounds the same`() {
+        val apps = listOf(app("Kamera"), app("Camera"))
+        assertEquals(Match.Sure(app("Camera")), matchApp("camera", apps))
+    }
+
+    @Test fun `no close name gives three choices and never opens one`() {
+        val match = matchApp("purple elephant", phone)
+        assertEquals(3, (match as Match.Unsure).top.size)
+    }
+
+    @Test fun `short sounds alone are not enough to open an app`() =
+        assertTrue(matchApp("so", phone) is Match.Unsure)
+
+    @Test fun `closest name is offered first`() =
+        assertEquals("Spotify", (matchApp("spot a fly", phone) as Match.Unsure).top.first().label)
+
+    @Test fun `fewer than three apps gives them all`() =
+        assertEquals(2, (matchApp("purple elephant", phone.take(2)) as Match.Unsure).top.size)
+
+    @Test fun `two apps with the same name are never guessed`() {
+        val clones = listOf(app("WhatsApp", "one"), app("WhatsApp", "two"))
+        assertEquals(clones, (matchApp("whatsapp", clones) as Match.Unsure).top)
+    }
+
+    @Test fun `no apps or a name made only of symbols does not crash`() {
+        assertEquals(Match.Unsure(emptyList()), matchApp("camera", emptyList()))
+        assertTrue(matchApp("camera", listOf(app("★"))) is Match.Unsure)
+    }
+}
