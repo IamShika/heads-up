@@ -43,3 +43,7 @@
 - Own commands save short ids for actions, so new versions can still read them. Unknown ids are skipped.
 - Left out: mute the microphone (the app could not hear "unmute"), answer and end calls (it does not listen during calls), and actions that need root.
 - The word list is read from the speech model itself, so it always fits.
+- 1.1.1: every "heads up" is checked a second time, with similar words to choose from. The first listener knows one phrase only, so it
+  bent "what's", "os" and even "heads" into it. It is refused if a similar word is certain, or if nothing sounds like "heads" or "up".
+  Measured on 343 false wakes: 84% fewer, and none left for what's, os, birds, house and words. Of 216 real ones, partly with
+  heavy noise, 94% still work. A stricter rule removed a few more false wakes, but lost up to a third of the real ones in noise.

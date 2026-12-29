@@ -13,15 +13,44 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
     /** Waits for "heads up". Returns false if the microphone had to stop first. */
     fun waitForWake(): Boolean = recognizer(grammar(listOf(WAKE_PHRASE))).use { recognizer ->
         val detector = SoundDetector()
+        val recent = ArrayDeque<ShortArray>()
         var hearing = false
-        var awake = false
-        while (!awake) {
-            val sound = detector.accept(read() ?: break)
-            if (sound.isEmpty() && hearing) recognizer.reset()
+        while (true) {
+            val sound = detector.accept(read() ?: return false)
+            if (sound.isEmpty() && hearing) {
+                recognizer.reset()
+                recent.clear()
+            }
             hearing = sound.isNotEmpty()
-            awake = sound.any { WAKE_PHRASE in recognizer.hear(it) }
+            for (chunk in sound) {
+                recent.keep(chunk)
+                if (WAKE_PHRASE !in recognizer.hear(chunk)) continue
+                if (reallyWake(recent) ?: return false) return true
+                recognizer.reset()
+                recent.clear()
+            }
         }
-        awake
+        @Suppress("UNREACHABLE_CODE") false
+    }
+
+    private fun ArrayDeque<ShortArray>.keep(chunk: ShortArray) {
+        addLast(chunk)
+        if (size > LOOK_BACK) removeFirst()
+    }
+
+    /**
+     * The wake listener knows only one phrase, so it bends short words like "what's" or "os" into it.
+     * This listens to the same sound again with similar words to choose from. Null means the microphone had to stop.
+     * The rule was measured with 50 computer voices, see docs/decisions.md.
+     */
+    private fun reallyWake(recent: ArrayDeque<ShortArray>): Boolean? {
+        repeat(MORE_SOUND) { recent.keep(read() ?: return null) }
+        val words = recognizer(grammar(listOf(WAKE_PHRASE) + SIMILAR)).use { recognizer ->
+            recent.flatMap { if (recognizer.acceptWaveForm(it, it.size)) sureWordsIn(recognizer.result) else emptyList() } + sureWordsIn(recognizer.finalResult)
+        }
+        if (words.zipWithNext().any { (one, two) -> "${one.first} ${two.first}" == WAKE_PHRASE }) return true
+        // In noise, the real phrase often comes out as only one of these.
+        return words.isEmpty() || words.none { it.second >= SURE } && words.any { it.first in listOf("heads", "head", "up") }
     }
 
     /** What was heard last, for the setup screen. */
@@ -72,15 +101,22 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
     fun hearRemote(book: Phrasebook, mode: Mode, stillOn: () -> Boolean = { true }): List<Command>? =
         recognizer(grammar(book.phrases(mode) + WAKE_PHRASE)).use { recognizer ->
         val detector = SoundDetector()
+        val recent = ArrayDeque<ShortArray>()
         var hearing = false
         while (true) {
             if (!stillOn()) return null
             val sound = detector.accept(read() ?: return null)
             val texts = mutableListOf<String>()
             for (chunk in sound) {
+                recent.keep(chunk)
                 if (recognizer.acceptWaveForm(chunk, chunk.size)) texts += textIn(recognizer.result)
-                else if (WAKE_PHRASE in JSONObject(recognizer.partialResult).optString("partial")) return emptyList()
+                else if (WAKE_PHRASE in JSONObject(recognizer.partialResult).optString("partial")) {
+                    if (reallyWake(recent) ?: return null) return emptyList()
+                    recognizer.reset()
+                    recent.clear()
+                }
             }
+            if (sound.isEmpty()) recent.clear()
             if (sound.isEmpty() && hearing) texts += textIn(recognizer.finalResult)
             hearing = sound.isNotEmpty()
             val commands = texts.flatMap { remoteCommands(it, book, mode) }
@@ -122,6 +158,12 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
 
     private fun textIn(json: String) = JSONObject(json).optString("text")
 
+    /** Each word with how sure the model is, from 0 to 1. */
+    private fun sureWordsIn(json: String): List<Pair<String, Double>> {
+        val words = JSONObject(json).optJSONArray("result") ?: return emptyList()
+        return List(words.length()) { words.getJSONObject(it).run { getString("word") to getDouble("conf") } }
+    }
+
     private fun wordsIn(json: String): List<Word> {
         val words = JSONObject(json).optJSONArray("result") ?: return emptyList()
         return List(words.length()) { words.getJSONObject(it).run { Word(getString("word"), getDouble("end")) } }
@@ -133,6 +175,11 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         private const val MAX_COMMAND = 100
         private const val CHUNKS_TO_FINISH = 30
         private const val CHOICE_WINDOW = 100
+        private const val LOOK_BACK = 25
+        private const val MORE_SOUND = 2
+        private const val SURE = 0.995
+        private val SIMILAR = listOf("heads", "up", "head", "what's", "has", "hats", "as", "it's", "that's", "let's",
+            "pets", "house", "words", "yes", "hits", "os")
         private val CHOICES = listOf("one", "two", "three", "none")
     }
 }

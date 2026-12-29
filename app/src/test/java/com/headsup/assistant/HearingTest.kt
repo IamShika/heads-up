@@ -36,6 +36,18 @@ class HearingTest {
         assertTrue(hearing("talk", "silence", "wake").waitForWake())
     }
 
+    @Test fun `short words that only resemble heads up do not wake`() {
+        for (word in listOf("whats", "os", "birds", "house")) assertFalse(word, hearing("not_wake_$word").waitForWake())
+    }
+
+    @Test fun `a refused word does not hide the real heads up after it`() {
+        assertTrue(hearing("wake_british").waitForWake())
+        assertTrue(hearing("not_wake_whats", "not_wake_house", "silence", "wake").waitForWake())
+    }
+
+    @Test fun `short words do not end scroll mode`() =
+        assertEquals(listOf(Command.ScrollDown), hearing("not_wake_house", "not_wake_whats", "silence", "scroll_down").hearRemote(book, Mode.SCROLL))
+
     @Test fun `does not wake for other talk or silence`() = assertFalse(hearing("talk", "silence", "nonsense").waitForWake())
 
     @Test fun `hears a command right after waking`() {
