@@ -1,8 +1,10 @@
 package com.headsup.assistant
 
 import android.Manifest.permission.RECORD_AUDIO
+import android.graphics.Insets
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.TextView
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -91,6 +93,20 @@ class MainActivityTest {
         waitABit()
         val bar = find("Heads Up")!!.parent as View
         assertTrue(bar.height > 0 && scroll(content)!!.top >= bar.bottom)
+    }
+
+    @Test fun `the small planet lands in the middle of the bar, below the phone's status bar`() {
+        find("Skip the setup")!!.performClick()
+        waitABit()
+        content.dispatchApplyWindowInsets(WindowInsets.Builder().setSystemWindowInsets(Insets.of(0, 112, 0, 60)).build())
+        content.measure(View.MeasureSpec.makeMeasureSpec(content.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(content.height, View.MeasureSpec.EXACTLY))
+        content.layout(0, 0, content.width, content.height)
+        scroll(content)!!.scrollTo(0, 3000)
+        val bar = find("Heads Up")!!.parent as View
+        val orb = (bar.parent as ViewGroup).let { all -> (0 until all.childCount).map(all::getChildAt).first { it is OrbView } }
+        assertEquals("the bar starts below the status bar", 112, bar.top)
+        assertEquals(bar.top + bar.height / 2f, orb.y + orb.height / 2f, 1f)
+        assertTrue("inside the screen", orb.x + orb.width / 2f < content.width)
     }
 
     private fun allowActions() = set(ActionService::class.java, "instance", Robolectric.setupService(ActionService::class.java))

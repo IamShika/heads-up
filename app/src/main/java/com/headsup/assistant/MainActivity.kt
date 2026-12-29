@@ -116,7 +116,7 @@ class MainActivity : Activity() {
         orb.scaleX = 1 + (small - 1) * way
         orb.scaleY = orb.scaleX
         orb.translationX = (scroll.width / 2f - side - ui.dp(18)) * way * way
-        orb.translationY = (bar.height / 2f - (orb.top + size / 2f)) * way
+        orb.translationY = (bar.top + bar.height / 2f - (orb.top + size / 2f)) * way
         // Once the page is under the bar, the bar takes the touch, or it would press a hidden button.
     }
 
