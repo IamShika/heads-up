@@ -22,6 +22,9 @@
 - "Go back" needed very clear speech on a real phone, so "back" and "home" alone work too. "Last heard" on the main screen shows what went wrong.
 - The head moves the cursor, not the eyes: steadier with a hand-held phone. The voice clicks.
 - "Click" uses the place from 1.2 seconds ago. Marking the start of speech failed with background noise.
-- Heads Up only stops listening in bank apps. It does not hide from banks or work around their checks.
+- Heads Up gives up its Accessibility access when a bank app opens, because pausing was not enough. It does not hide from banks.
 - MediaPipe is used without Google's usage reporting. CCTDestination.kt is a stand-in that sends nothing.
 - "Timer stop" cannot cancel a running timer directly, because Android offers no such request.
+- The cursor snaps to buttons. That needs screen content access, which earlier versions did without. Only positions are used, only while the cursor is on.
+- A real Android mouse needs a permission that only system apps get.
+- Floating windows on OPPO, OnePlus and realme use window mode 100. Other phones get the standard mode 5.

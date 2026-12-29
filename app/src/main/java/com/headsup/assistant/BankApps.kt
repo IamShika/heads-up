@@ -9,6 +9,3 @@ private val BANK_NAMES = Regex(
 /** The user's own choice wins. Otherwise the name decides. */
 fun isBank(app: AppEntry, choices: Map<String, Boolean>): Boolean =
     choices[app.packageName] ?: (BANK_NAMES.containsMatchIn(app.label.lowercase()) || "bank" in app.packageName.lowercase())
-
-/** Which app is open after Android reports a new window. Keyboards and system windows appear on top, so they change nothing. */
-fun openAppAfter(current: String?, event: String, realApps: Set<String>): String? = if (event in realApps) event else current

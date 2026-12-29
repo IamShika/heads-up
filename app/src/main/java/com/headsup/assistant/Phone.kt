@@ -25,15 +25,15 @@ fun learnedNames(context: Context): LearnedNames {
 
 /** The bank switches the user changed. Apps without a choice are judged by name. */
 class BankChoices(context: Context) {
-    val file: android.content.SharedPreferences = context.getSharedPreferences("bank_apps", Context.MODE_PRIVATE)
+    private val file = context.getSharedPreferences("bank_apps", Context.MODE_PRIVATE)
     fun all(): Map<String, Boolean> = file.all.mapValues { it.value == true }
     fun set(packageName: String, bank: Boolean) = file.edit().putBoolean(packageName, bank).apply()
 }
 
-/** Packages that are real places to be: apps with an icon and home screens, without keyboards. */
-fun realApps(context: Context, apps: List<AppEntry>): Set<String> {
-    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    val homes = context.packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }
-    val keyboards = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }
-    return (apps.map { it.packageName } + homes - keyboards.toSet()).toSet()
+/** Android's Accessibility page, with this app marked on phones that support it. */
+fun accessibilitySettings(context: Context): Intent {
+    val me = android.content.ComponentName(context, ActionService::class.java).flattenToString()
+    val mark = android.os.Bundle().apply { putString(":settings:fragment_args_key", me) }
+    return Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key", me)
+        .putExtra(":settings:show_fragment_args", mark).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

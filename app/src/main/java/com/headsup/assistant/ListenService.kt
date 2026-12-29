@@ -12,7 +12,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
@@ -64,10 +63,6 @@ class ListenService : Service() {
         wakeWorker()
     }
     private val appEvents = receiver { appsChanged = true }
-    private val bankEvents = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> appsChanged = true }
-    private val bankChoices by lazy { BankChoices(this) }
-    private var banks = emptySet<String>()
-    private var realApps = emptySet<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -83,7 +78,6 @@ class ListenService : Service() {
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         })
-        bankChoices.file.registerOnSharedPreferenceChangeListener(bankEvents)
         audio.registerAudioRecordingCallback(recordings, main)
         checkRecordings(audio.activeRecordingConfigurations)
         checkLock()
@@ -92,10 +86,6 @@ class ListenService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopSelf()
-            return START_NOT_STICKY
-        }
-        if (intent?.action == ACTION_ACCESS_OFF) {
-            ActionService.instance?.disableSelf()
             return START_NOT_STICKY
         }
         if (worker == null) status = "Getting ready. The first time takes a little longer."
@@ -124,7 +114,6 @@ class ListenService : Service() {
         }
         unregisterReceiver(screenEvents)
         unregisterReceiver(appEvents)
-        bankChoices.file.unregisterOnSharedPreferenceChangeListener(bankEvents)
         audio.unregisterAudioRecordingCallback(recordings)
         ActionService.instance?.run { stopCursor(); closePanel() }
         super.onDestroy()
@@ -155,9 +144,6 @@ class ListenService : Service() {
         if (!appsChanged) return
         appsChanged = false
         apps = installedApps(this)
-        val choices = bankChoices.all()
-        banks = apps.filter { isBank(it, choices) }.map { it.packageName }.toSet()
-        realApps = realApps(this, apps)
     }
 
     /** Returns true if "heads up" was said again, so another command follows. */
@@ -238,17 +224,15 @@ class ListenService : Service() {
 
     private fun micAllowed(): Boolean {
         refreshApps()
-        ActionService.instance?.realApps = realApps
         val gate = gate(MicState(
             screenOn = unlocked,
             inCall = audio.mode != AudioManager.MODE_NORMAL,
             otherAppRecording = otherAppRecording,
-            bankOpen = ActionService.instance?.openApp in banks,
         ))
         showStatus(when {
+            ActionService.instance == null && ActionService.offForBank -> OFF_FOR_BANK
             ActionService.instance == null -> "Accessibility access is off. Tap to fix."
             gate == Gate.PAUSED_OTHER_APP -> "Paused: another app is using the microphone"
-            gate == Gate.PAUSED_BANK -> PAUSED_BANK
             gate == Gate.OFF_SCREEN -> "Resting while the phone is locked"
             else -> READY
         })
@@ -331,7 +315,8 @@ class ListenService : Service() {
     }
 
     private fun notification(status: String): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, if (status == OFF_FOR_BANK) accessibilitySettings(this) else Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT)
         val stop = PendingIntent.getService(this, 0, Intent(this, ListenService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
@@ -341,13 +326,8 @@ class ListenService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
-            .apply { if (status == PAUSED_BANK) addAction(Notification.Action.Builder(null, "Turn off access", accessOff()).build()) }
             .build()
     }
-
-    /** Some banks refuse to work while any app has Accessibility access. Only the user can turn it on again. */
-    private fun accessOff() = PendingIntent.getService(this, 1, Intent(this, ListenService::class.java).setAction(ACTION_ACCESS_OFF),
-        PendingIntent.FLAG_IMMUTABLE)
 
     private fun receiver(action: () -> Unit) = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = action()
@@ -361,9 +341,8 @@ class ListenService : Service() {
         @Volatile var lastCommand: String? = null
             private set
         const val READY = "Say \"heads up\", then a command"
-        private const val PAUSED_BANK = "Paused: a bank app is open"
+        private const val OFF_FOR_BANK = "Off for your bank app. Tap here to turn it on again."
         private const val ACTION_STOP = "stop"
-        private const val ACTION_ACCESS_OFF = "access_off"
         private const val CHANNEL = "listening"
         private const val NOTIFICATION = 1
         private const val CHUNK = 1600

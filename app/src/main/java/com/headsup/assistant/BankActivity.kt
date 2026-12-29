@@ -13,7 +13,7 @@ import android.widget.ListView
 import android.widget.Switch
 import kotlin.concurrent.thread
 
-/** Choose the apps in which Heads Up pauses. Marked apps come first. */
+/** Choose the apps for which Heads Up turns itself off. Marked apps come first. */
 class BankActivity : Activity() {
     private val ui by lazy { Ui(this) }
 
@@ -22,7 +22,7 @@ class BankActivity : Activity() {
         val page = ui.column().apply { fitsSystemWindows = true }
         val list = ListView(this).apply { divider = null }
         for ((words, above) in listOf(ui.headline("Bank apps") to 24,
-            ui.body("Heads Up stops listening inside the apps you turn on here, and starts again when you leave.") to 8)) {
+            ui.body("When you open an app that is turned on here, Heads Up turns itself off completely. You turn it on again.") to 8)) {
             words.setPadding(ui.dp(20), 0, ui.dp(20), 0)
             page.add(words, above)
         }

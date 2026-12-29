@@ -24,15 +24,18 @@ Say "stop" to end it, or "heads up" for another command. It also ends when the p
 ## Head cursor
 
 Allow the camera in the app once. Say "heads up", then "cursor". The first time, point your nose at each of the 5 dots.
-Then move the cursor with your head and say: click, double tap, up, down, go back, go home, reset, calibrate or exit.
+A green ring fills while you hold still, and afterwards you can touch each dot to check. The cursor snaps to buttons and icons.
+Move it with your head and say: click, double tap, up, down, go back, go home, reset, calibrate or exit.
 "Click" hits the place where the cursor was just before you spoke.
 The camera is on only while the cursor is on. No picture is saved. After 30 seconds without a face, the cursor turns off.
 
 ## Bank apps
 
-Heads Up stops listening inside bank apps and starts again when you leave. It marks banks by name; change the list under
-**Choose bank apps**. Some banks refuse to work while any app has Accessibility access. Press **Turn off access** in the
-notification, use the bank, then turn access on again yourself. Android does not let an app do that last step.
+Banks do not trust apps with Accessibility access. When a bank app opens, Heads Up gives that access back and is really off.
+It knows banks by name; change the list under **Choose bank apps**.
+
+To turn it on again, hold both volume keys for 3 seconds. Set this up once under Accessibility settings, Heads Up, shortcut.
+Without the shortcut, tap the Heads Up notification. Android does not let an app turn itself on again.
 
 ## Install
 
@@ -49,7 +52,8 @@ After the phone restarts, open Heads Up and press Start again. Android does not 
 
 - The app has no internet permission, so it cannot send anything.
 - Sound is never saved.
-- Accessibility access is used to take screenshots, press Back and Home, swipe, tap, open apps and draw the choices. It sees which app is open, to pause in bank apps, but cannot read the screen.
+- Accessibility access is used to take screenshots, press Back and Home, swipe, tap, open apps and draw the choices. It sees which app is open, to turn itself off for bank apps.
+- While the head cursor is on, it looks for buttons on the screen so the cursor can snap to them. It uses only where they are, not what they say, and keeps nothing.
 
 ## Limits
 
@@ -57,7 +61,6 @@ After the phone restarts, open Heads Up and press Start again. Android does not 
 - "Head up" in normal talk can wake it. Nothing happens without a command.
 - App names not written in English letters need **Other app** once.
 
-- Starting to swipe away from a bank app and then staying may end the pause until the bank shows its next page.
 
 ## Speech test results
 

@@ -41,6 +41,12 @@ class HeadMapTest {
         assertNull(HeadMap.fromText(null))
     }
 
+    private fun Calibration.look(head: Point?, from: Long, millis: Int): Long {
+        var time = from
+        while (time < from + millis) { add(head, time); time += 33 }
+        return time
+    }
+
     @Test fun `calibration walks through all five dots, then works`() {
         val calibration = Calibration()
         var time = 0L
@@ -48,21 +54,59 @@ class HeadMapTest {
         while (calibration.dot != null && time < 60_000) {
             val dot = calibration.dot!!
             if (seen.lastOrNull() != dot) seen += dot
-            calibration.add(headFor(dot), time)
-            time += 33
+            time = calibration.look(headFor(dot), time, 33)
         }
         assertEquals(CALIBRATION_DOTS, seen)
-        assertTrue("took $time ms", time in 5_000..15_000)
+        assertTrue("took $time ms", time in 4_000..15_000)
         assertNear(Point(0.3f, 0.4f), calibration.result()!!.toScreen(headFor(Point(0.3f, 0.4f))))
+    }
+
+    @Test fun `a slightly shaking head can still calibrate`() {
+        val random = Random(5)
+        val calibration = Calibration()
+        var time = 0L
+        while (calibration.dot != null && time < 60_000) {
+            val head = headFor(calibration.dot!!)
+            calibration.add(Point(head.x + 0.008f * random.nextGaussian().toFloat(), head.y + 0.008f * random.nextGaussian().toFloat()), time)
+            time += 33
+        }
+        assertTrue("took $time ms", time < 15_000)
+        assertNear(Point(0.8f, 0.8f), calibration.result()!!.toScreen(headFor(Point(0.8f, 0.8f))), 0.04f)
+    }
+
+    @Test fun `the ring fills only while the head is still, and starts again when it moves`() {
+        val calibration = Calibration()
+        var time = calibration.look(headFor(calibration.dot!!), 0, 1200)
+        assertTrue("filling: ${calibration.progress}", calibration.progress > 0.1f)
+        time = calibration.look(headFor(Point(0.9f, 0.9f)), time, 66)
+        assertEquals(0f, calibration.progress, 0.05f)
+        for (i in 0 until 60) time = calibration.look(headFor(Point(if (i % 4 < 2) 0.2f else 0.8f, 0.5f)), time, 33)
+        assertEquals("a moving head never counts", CALIBRATION_DOTS[0], calibration.dot)
+    }
+
+    @Test fun `still looking at the last dot does not count for the next one`() {
+        val calibration = Calibration()
+        var time = 0L
+        while (calibration.dot == CALIBRATION_DOTS[0]) time = calibration.look(headFor(CALIBRATION_DOTS[0]), time, 33)
+        calibration.look(headFor(CALIBRATION_DOTS[0]), time, 4000)
+        assertEquals(CALIBRATION_DOTS[1], calibration.dot)
+        assertEquals(0f, calibration.progress, 0f)
+    }
+
+    @Test fun `shows where the nose points as soon as one dot is done`() {
+        val calibration = Calibration()
+        assertNull("nothing known yet", calibration.pointer(headFor(Point(0.5f, 0.5f))))
+        var time = 0L
+        while (calibration.dot != CALIBRATION_DOTS[2]) time = calibration.look(headFor(calibration.dot!!), time, 33)
+        assertNear(Point(0.7f, 0.3f), calibration.pointer(headFor(Point(0.7f, 0.3f)))!!, 0.12f)
     }
 
     @Test fun `a hidden face starts the same dot again`() {
         val calibration = Calibration()
-        for (t in 0L..1500L step 33) calibration.add(headFor(calibration.dot!!), t)
-        val dot = calibration.dot
-        calibration.add(null, 1533)
-        for (t in 1566L..2500L step 33) calibration.add(headFor(dot!!), t)
-        assertEquals(dot, calibration.dot)
+        val time = calibration.look(headFor(calibration.dot!!), 0, 1300)
+        calibration.add(null, time)
+        assertEquals(0f, calibration.progress, 0f)
+        assertEquals(CALIBRATION_DOTS[0], calibration.dot)
         assertNull("not finished", calibration.result())
     }
 

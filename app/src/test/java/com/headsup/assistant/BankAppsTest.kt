@@ -23,12 +23,4 @@ class BankAppsTest {
         assertFalse(isBank(app("K PLUS", "a.b"), mapOf("a.b" to false)))
         assertTrue(isBank(app("YouTube", "a.b"), mapOf("a.b" to true)))
     }
-
-    @Test fun `keyboards and system windows do not count as leaving the bank`() {
-        val real = setOf("bank", "launcher", "youtube")
-        assertEquals("bank", openAppAfter("launcher", "bank", real))
-        assertEquals("bank", openAppAfter("bank", "com.android.systemui", real))
-        assertEquals("bank", openAppAfter("bank", "keyboard", real))
-        assertEquals("launcher", openAppAfter("bank", "launcher", real))
-    }
 }

@@ -72,10 +72,10 @@ class MainActivity : Activity() {
             add(ui.primaryButton("Allow microphone and notifications") { askPermissions() })
         }
         if (!actionsOn) drawStep("Turn on Accessibility access",
-            "Lets the app take screenshots, go back, go home, scroll, tap, lock and open apps for you. It sees which app is open, so it can pause in bank apps, but it cannot read your screen.\n\n" +
+            "Lets the app take screenshots, go back, go home, scroll, tap, lock and open apps for you. While the head cursor is on, it looks for buttons on the screen to snap to them. It uses only where they are, and it has no internet access.\n\n" +
                 "If the switch is grey, tap it once and close the message. Then open App settings, tap the three dots, " +
                 "and choose \"Allow restricted settings\". Then come back and turn the switch on.") {
-            add(ui.primaryButton("Open Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+            add(ui.primaryButton("Open Accessibility settings") { startActivity(accessibilitySettings(this@MainActivity)) })
             add(ui.textButton("App settings") { openAppSettings() }, above = 4)
         }
         if (!cameraGranted()) drawCursor() // First, so "Allow camera" is easy to find.
@@ -132,7 +132,7 @@ class MainActivity : Activity() {
 
     private fun drawCursor() {
         page.add(ui.title("Head cursor"), above = 32)
-        page.add(ui.body("Say \"heads up\", then \"cursor\". Point your nose at the dots once, then move the cursor with your head. " +
+        page.add(ui.body("Say \"heads up\", then \"cursor\". Point your nose at the dots once, then move the cursor with your head. It snaps to buttons and app icons. " +
             "The camera is on only while the cursor is on, and no picture is saved."), above = 4)
         if (cameraGranted()) page.add(ui.small("While it is on, say: click, double tap, up, down, go back, go home, reset, calibrate or exit."), above = 8)
         else page.add(ui.primaryButton("Allow camera") { requestPermissions(arrayOf(CAMERA), ASK_CAMERA) }, above = 16)
@@ -140,9 +140,10 @@ class MainActivity : Activity() {
 
     private fun drawBanks() {
         page.add(ui.title("Bank apps"), above = 32)
-        page.add(ui.body("Heads Up pauses inside bank apps and starts again when you leave. " +
-            "Some banks still refuse to work while Accessibility access is on. Then press \"Turn off access\" in the notification, " +
-            "and turn it on again here afterwards."), above = 4)
+        page.add(ui.body("Banks do not trust apps with Accessibility access. So when a bank app opens, Heads Up turns itself off completely.\n\n" +
+            "To turn it on again, hold both volume keys for 3 seconds. Set this up once: open Accessibility settings, choose Heads Up, " +
+            "then its shortcut, then the volume keys. Without the shortcut, tap the Heads Up notification."), above = 4)
+        page.add(ui.textButton("Open Accessibility settings") { startActivity(accessibilitySettings(this)) }, above = 4)
         page.add(ui.textButton("Choose bank apps") { startActivity(Intent(this, BankActivity::class.java)) }, above = 4)
     }
 

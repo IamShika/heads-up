@@ -1,6 +1,7 @@
 package com.headsup.assistant
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /** A direction of the head, or a place on the screen from 0 to 1. */
@@ -10,7 +11,10 @@ data class Point(val x: Float, val y: Float)
 val CALIBRATION_DOTS = listOf(Point(0.5f, 0.5f), Point(0.12f, 0.1f), Point(0.88f, 0.1f), Point(0.88f, 0.9f), Point(0.12f, 0.9f))
 
 /** Turns the direction of the head into a place on the screen: x = a*headX + b*headY + c, and the same for y. */
-class HeadMap private constructor(private val n: FloatArray) {
+class HeadMap private constructor(private val n: FloatArray, private val miss: Float = 0f) {
+    /** How well the dots were hit, in words. */
+    val quality get() = if (miss < 0.05f) "Very accurate" else if (miss < 0.09f) "Good" else "Rough"
+
     fun toScreen(head: Point) = Point(n[0] * head.x + n[1] * head.y + n[2], n[3] * head.x + n[4] * head.y + n[5])
 
     /** The same movement, but with the way the head is held now as the middle of the screen. */
@@ -46,10 +50,27 @@ class HeadMap private constructor(private val n: FloatArray) {
                 val b = (sy * xx - sx * xy) / det
                 return listOf(a, b, middle - a * headX - b * headY)
             }
-            val map = HeadMap((line { it.x } + line { it.y }).toFloatArray())
-            val miss = samples.map { (head, dot) -> map.toScreen(head).let { hypot(it.x - dot.x, it.y - dot.y) } }.average()
-            return map.takeIf { miss < WORST_MISS }
+            val numbers = (line { it.x } + line { it.y }).toFloatArray()
+            val miss = samples.map { (head, dot) -> HeadMap(numbers).toScreen(head).let { hypot(it.x - dot.x, it.y - dot.y) } }.average().toFloat()
+            return if (miss < WORST_MISS) HeadMap(numbers, miss) else null
         }
+
+        /**
+         * A first guess while calibrating, from one or two dots. The camera sees the face from the front, so a turn
+         * to the right looks like a turn to the left, and up is positive. Hence the minus signs.
+         */
+        fun guess(first: Pair<Point, Point>, second: Pair<Point, Point>?): HeadMap {
+            fun slope(from: Float, to: Float, headFrom: Float, headTo: Float, usual: Float) =
+                if (abs(headTo - headFrom) < 0.02f) usual else (to - from) / (headTo - headFrom)
+            val (head, dot) = first
+            val x = second?.let { slope(dot.x, it.second.x, head.x, it.first.x, USUAL_X) } ?: USUAL_X
+            val y = second?.let { slope(dot.y, it.second.y, head.y, it.first.y, USUAL_Y) } ?: USUAL_Y
+            return HeadMap(floatArrayOf(x, 0f, dot.x - x * head.x, 0f, y, dot.y - y * head.y))
+        }
+
+        // For a phone about 35 cm from the face.
+        private const val USUAL_X = -4f
+        private const val USUAL_Y = -2.4f
 
         fun fromText(text: String?): HeadMap? {
             val numbers = text?.split(" ")?.mapNotNull { it.toFloatOrNull() } ?: return null
@@ -58,37 +79,73 @@ class HeadMap private constructor(private val n: FloatArray) {
     }
 }
 
-/** Shows each dot in turn: a moment to turn the head, then a moment to measure it. */
+/**
+ * Shows each dot in turn and measures the head once it has turned to the dot and holds still.
+ * [progress] says how far that is, so the user can see that it works.
+ */
 class Calibration {
     private val measured = mutableListOf<Pair<Point, Point>>()
-    private val heads = mutableListOf<Point>()
+    private val recent = ArrayDeque<Pair<Long, Point>>()
     private var dotSince: Long? = null
 
     /** The dot to look at now, or null when finished. */
     val dot: Point? get() = CALIBRATION_DOTS.getOrNull(measured.size)
+    val number get() = measured.size + 1
+
+    /** From 0 to 1: how long the head has been still at this dot. */
+    var progress = 0f
+        private set
 
     /** A null head means the face was not seen, so this dot starts again. */
     fun add(head: Point?, timeMs: Long) {
         val target = dot ?: return
-        val since = dotSince
-        if (head == null || since == null) {
-            dotSince = if (head == null) null else timeMs
-            heads.clear()
-            return
+        if (head == null) return restart(null)
+        val since = dotSince ?: timeMs.also { dotSince = it }
+        recent.addLast(timeMs to head)
+        // Keep only the time in which the head was still. Hands and heads shake, so it gets more patient after a while.
+        val allowed = STILL * (1 + (timeMs - since) / PATIENCE_MS)
+        while (spread() > allowed) recent.removeFirst()
+
+        val middle = middle()
+        val turned = measured.lastOrNull()?.first?.let { hypot(it.x - middle.x, it.y - middle.y) > LEAST_TURN } ?: (timeMs - since > FIRST_MS)
+        progress = if (turned) ((timeMs - recent.first().first) / HOLD_MS).coerceIn(0f, 1f) else 0f
+        if (!turned) while (recent.size > 1) recent.removeFirst()
+        if (progress >= 1f) {
+            measured += middle to target
+            restart(null)
         }
-        if (timeMs - since > TURN_MS) heads += head
-        if (timeMs - since > TURN_MS + MEASURE_MS && heads.isNotEmpty()) {
-            measured += Point(heads.map { it.x }.average().toFloat(), heads.map { it.y }.average().toFloat()) to target
-            dotSince = null
-        }
+    }
+
+    /** Where the nose points now, as far as the finished dots can tell. */
+    fun pointer(head: Point): Point? {
+        val first = measured.firstOrNull() ?: return null
+        val map = (if (measured.size > 2) HeadMap.fit(measured) else null) ?: HeadMap.guess(first, measured.getOrNull(1))
+        return map.toScreen(head)
     }
 
     /** Null until all dots are done, and also if the head did not follow them. */
     fun result(): HeadMap? = if (dot == null) HeadMap.fit(measured) else null
 
+    private fun restart(since: Long?) {
+        dotSince = since
+        recent.clear()
+        progress = 0f
+    }
+
+    private fun spread(): Float {
+        val heads = recent.map { it.second }
+        return maxOf(heads.maxOf { it.x } - heads.minOf { it.x }, heads.maxOf { it.y } - heads.minOf { it.y })
+    }
+
+    private fun middle() = Point(recent.map { it.second.x }.average().toFloat(), recent.map { it.second.y }.average().toFloat())
+
     private companion object {
-        const val TURN_MS = 1100
-        const val MEASURE_MS = 700
+        // shortcut: chosen from simulated heads, adjust after trying on a real phone.
+        const val STILL = 0.05f
+        const val LEAST_TURN = 0.03f
+        const val FIRST_MS = 900
+        const val HOLD_MS = 800f
+        const val PATIENCE_MS = 5000f
     }
 }
 
@@ -114,7 +171,7 @@ class Smoother {
 
     private companion object {
         // shortcut: values chosen by calculation, adjust after trying on a real phone.
-        const val STILL_CUTOFF = 0.7f
+        const val STILL_CUTOFF = 0.5f
         const val QUICKNESS = 3f
         const val SPEED_CUTOFF = 1f
     }

@@ -6,14 +6,17 @@ import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.AlarmClock
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 
 /** Does what was asked. Android runs it while Accessibility access is on. Main thread only. */
 class ActionService : AccessibilityService() {
@@ -27,17 +30,18 @@ class ActionService : AccessibilityService() {
     private var timerEnds = 0L
     private val cursor by lazy { HeadCursor(this, ::say) }
 
-    /** The app the user is in, as far as Android has told us. */
-    @Volatile var openApp: String? = null
-        private set
-    /** Set by [ListenService], which knows the installed apps. */
-    @Volatile var realApps = emptySet<String>()
+    private var lastSeenApp: String? = null
 
     val cursorOn get() = cursor.isOn
 
     /** True while the user can answer by voice. */
     @Volatile var waitingForChoice = false
         private set
+
+    override fun onCreate() {
+        super.onCreate()
+        offForBank = false
+    }
 
     override fun onServiceConnected() { instance = this }
 
@@ -51,7 +55,26 @@ class ActionService : AccessibilityService() {
 
     /** Only new windows are reported, and only the app they belong to is used. */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        openApp = openAppAfter(openApp, event?.packageName?.toString() ?: return, realApps)
+        val app = event?.packageName?.toString() ?: return
+        if (app == lastSeenApp) return
+        lastSeenApp = app
+        turnOffIfBank(app)
+    }
+
+    /**
+     * Banks refuse to work while an app like this one has Accessibility access, so it really gives the access back.
+     * Android lets only the user turn it on again.
+     */
+    private fun turnOffIfBank(id: String) {
+        val name = try {
+            packageManager.getApplicationInfo(id, 0).loadLabel(packageManager).toString()
+        } catch (e: PackageManager.NameNotFoundException) {
+            return
+        }
+        if (offForBank || !isBank(AppEntry(name, "$id/"), BankChoices(this).all())) return
+        offForBank = true
+        Toast.makeText(this, "Heads Up is off for $name. Hold both volume keys to turn it on again.", Toast.LENGTH_LONG).show()
+        disableSelf()
     }
 
     override fun onInterrupt() = Unit
@@ -143,6 +166,7 @@ class ActionService : AccessibilityService() {
             if (lastFloating) floatingWindow() else null,
         )
         lastOpened = app
+        turnOffIfBank(app.packageName) // Before the bank looks, not after.
         true
     } catch (e: ActivityNotFoundException) {
         false
@@ -152,6 +176,9 @@ class ActionService : AccessibilityService() {
 
     /** Asks for a floating window. Phones that have none ignore this and use the whole screen. */
     private fun floatingWindow(): Bundle {
+        // OPPO, OnePlus and realme have their own kind, and choose its place themselves.
+        if (Build.MANUFACTURER.lowercase() in listOf("oppo", "oneplus", "realme"))
+            return ActivityOptions.makeBasic().toBundle().apply { putInt("android.activity.windowingMode", OPPO_FLOATING) }
         val size = resources.displayMetrics
         val place = Rect(size.widthPixels * 35 / 100, size.heightPixels * 6 / 100, size.widthPixels * 97 / 100, size.heightPixels * 54 / 100)
         return ActivityOptions.makeBasic().setLaunchBounds(place).toBundle().apply { putInt("android.activity.windowingMode", FREEFORM) }
@@ -210,6 +237,10 @@ class ActionService : AccessibilityService() {
     }
 
     companion object {
+        /** True after a bank app opened, until the user turns the access on again. */
+        @Volatile var offForBank = false
+            private set
+        private const val OPPO_FLOATING = 100
         private const val FREEFORM = 5 // Android's number for a floating window.
 
         /** Null while Accessibility access is off. */

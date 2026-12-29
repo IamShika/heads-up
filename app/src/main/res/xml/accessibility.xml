@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- canRetrieveWindowContent is false on purpose: the app cannot read what is on the screen. -->
-<!-- Window events only tell which app was opened, so Heads Up can pause inside bank apps. -->
+<!-- Window content is used only by ButtonFinder.kt: where the buttons are, while the head cursor is on. -->
+<!-- Window events only tell which app was opened, so Heads Up can turn itself off for bank apps. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
     android:canPerformGestures="true"
-    android:canRetrieveWindowContent="false"
+    android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_description" />

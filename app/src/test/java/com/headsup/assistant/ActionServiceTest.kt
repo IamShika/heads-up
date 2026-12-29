@@ -2,6 +2,8 @@ package com.headsup.assistant
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.provider.AlarmClock
 import android.view.View
 import android.view.WindowManager.LayoutParams
@@ -18,7 +20,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
@@ -34,6 +38,12 @@ class ActionServiceTest {
         val started = app.nextStartedActivityForResult
         assertEquals("com.capcut", started.intent.component!!.packageName)
         assertEquals(5, started.options.getInt("android.activity.windowingMode"))
+    }
+
+    @Test fun `pop uses the own floating mode of OPPO phones`() {
+        ShadowBuild.setManufacturer("OPPO")
+        service.perform(Command.Open("cap cut", floating = true), apps)
+        assertEquals(100, app.nextStartedActivityForResult.options.getInt("android.activity.windowingMode"))
     }
 
     @Test fun `timer stop opens the clock while a timer runs and silences it after`() {
@@ -79,14 +89,26 @@ class ActionServiceTest {
         assertNull(view.get(cursor))
     }
 
-    @Test fun `knows when a bank app opens and when the user leaves it`() {
-        service.realApps = setOf("com.bank", "launcher")
-        fun window(id: String) = service.onAccessibilityEvent(AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply { packageName = id })
-        window("com.bank")
-        window("com.android.systemui")
-        assertEquals("com.bank", service.openApp)
-        window("launcher")
-        assertEquals("launcher", service.openApp)
+    private fun opens(id: String, label: String) {
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).installPackage(PackageInfo().apply {
+            packageName = id
+            applicationInfo = ApplicationInfo().apply { packageName = id; nonLocalizedLabel = label }
+        })
+        service.onAccessibilityEvent(AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply { packageName = id })
+    }
+
+    @Test fun `turns itself off when a bank opens, and only then`() {
+        opens("com.video", "YouTube")
+        assertFalse(ActionService.offForBank)
+        opens("com.kasikorn.app", "K PLUS")
+        assertTrue(ActionService.offForBank)
+        assertTrue("tells the user how to get it back", ShadowToast.getTextOfLatestToast().contains("K PLUS"))
+    }
+
+    @Test fun `a bank the user unmarked changes nothing`() {
+        BankChoices(service).set("com.kasikorn.app", false)
+        opens("com.kasikorn.app", "K PLUS")
+        assertFalse(ActionService.offForBank)
     }
 
     @Test fun `the face library starts and finishes without its usage reporting`() {

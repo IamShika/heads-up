@@ -2,13 +2,12 @@ package com.headsup.assistant
 
 import kotlin.math.sqrt
 
-data class MicState(val screenOn: Boolean, val inCall: Boolean, val otherAppRecording: Boolean, val bankOpen: Boolean = false)
+data class MicState(val screenOn: Boolean, val inCall: Boolean, val otherAppRecording: Boolean)
 
-enum class Gate { LISTEN, PAUSED_OTHER_APP, PAUSED_BANK, OFF_SCREEN }
+enum class Gate { LISTEN, PAUSED_OTHER_APP, OFF_SCREEN }
 
 fun gate(state: MicState): Gate = when {
     !state.screenOn -> Gate.OFF_SCREEN
-    state.bankOpen -> Gate.PAUSED_BANK
     state.inCall || state.otherAppRecording -> Gate.PAUSED_OTHER_APP
     else -> Gate.LISTEN
 }
