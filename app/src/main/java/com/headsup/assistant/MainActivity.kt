@@ -27,8 +27,10 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private val ui by lazy { Ui(this) }
     private val saved by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
-    private val orb by lazy { OrbView(this, ::look) }
-    private val stars by lazy { StarsView(this) }
+    private val orb by lazy { OrbView(this) { look() } }
+    private val sky by lazy { SkyView(this) }
+    private val ringed by lazy { PassingPlanet(this, R.color.planet_ringed, R.color.planet_ringed_night, rings = true) }
+    private val moon by lazy { PassingPlanet(this, R.color.planet_moon, R.color.planet_moon_night, rings = false) }
     private val scroll by lazy { ScrollView(this) }
     private val status by lazy { ui.centered(ui.text("", 28f, R.color.on_surface)).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE } }
     private val hint by lazy { ui.centered(ui.text("", 16f, R.color.on_surface_soft)) }
@@ -60,7 +62,7 @@ class MainActivity : Activity() {
         buildPage()
     }
 
-    /** From back to front: stars, the page that scrolls, the bar with the name, and the orb, which flies into the bar. */
+    /** From back to front: space, the page that scrolls, the bar with the name, and the orb, which flies into the bar. */
     private fun buildPage() {
         val screen = resources.displayMetrics
         val side = maxOf(ui.dp(20), (screen.widthPixels - ui.dp(600)) / 2) // Wide screens get more space, so lines stay easy to read.
@@ -68,29 +70,42 @@ class MainActivity : Activity() {
         val barHeight = ui.dp(64)
         body = ui.column()
         val page = ui.column().apply {
-            setPadding(side, barHeight, side, ui.dp(32))
-            clipToPadding = false
+            setPadding(side, 0, side, ui.dp(32))
             addView(View(context).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO // Start does the same.
                 setOnClickListener { touchOrb() }
             }, LinearLayout.LayoutParams(MATCH_PARENT, orbSize * 84 / 100))
             add(body)
         }
-        scroll.apply { isVerticalScrollBarEnabled = false; addView(page) }
+        scroll.apply {
+            isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true // Words fade out below the bar, so space stays visible behind it.
+            setFadingEdgeLength(ui.dp(40))
+            addView(page)
+        }
         val bar = ui.row().apply {
             setPadding(side, 0, side, 0)
             addView(ui.title("Heads Up"))
-            setOnClickListener { scroll.smoothScrollTo(0, 0) }
-            isClickable = false // Only once the page is under it, see placeOrb.
         }
         val front = FrameLayout(this).apply {
             fitsSystemWindows = true
-            addView(scroll)
+            addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { topMargin = barHeight })
             addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, barHeight))
             addView(orb, FrameLayout.LayoutParams(orbSize, orbSize, Gravity.CENTER_HORIZONTAL).apply { topMargin = barHeight - orbSize * 6 / 100 })
         }
-        scroll.setOnScrollChangeListener { _, _, y, _, _ -> placeOrb(y, orbSize, side, bar) }
-        setContentView(FrameLayout(this).apply { addView(stars, FrameLayout.LayoutParams(MATCH_PARENT, screen.heightPixels * 5 / 4)); addView(front) })
+        fun place() {
+            placeOrb(scroll.scrollY, orbSize, side, bar)
+            fly(scroll.scrollY, (page.height - scroll.height).coerceAtLeast(0))
+        }
+        scroll.setOnScrollChangeListener { _, _, _, _, _ -> place() }
+        page.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() } // A longer page has its end further away.
+        val wide = minOf(screen.widthPixels, screen.heightPixels)
+        setContentView(FrameLayout(this).apply {
+            addView(sky)
+            addView(ringed, FrameLayout.LayoutParams(wide * 11 / 10, wide * 11 / 10, Gravity.END).apply { marginEnd = -wide * 45 / 100 })
+            addView(moon, FrameLayout.LayoutParams(wide * 5 / 10, wide * 5 / 10).apply { marginStart = -wide * 14 / 100 })
+            addView(front)
+        })
     }
 
     /** While the page scrolls, the orb shrinks and flies into the bar on a curved path, so it stays in sight. */
@@ -101,11 +116,17 @@ class MainActivity : Activity() {
         orb.scaleY = orb.scaleX
         orb.translationX = (scroll.width / 2f - side - ui.dp(18)) * way * way
         orb.translationY = (bar.height / 2f - (orb.top + size / 2f)) * way
-        bar.setBackgroundColor(getColor(R.color.surface) and 0xFFFFFF or ((255 * way).toInt() shl 24))
         // Once the page is under the bar, the bar takes the touch, or it would press a hidden button.
-        bar.isClickable = way > 0f
-        stars.translationY = -y * 0.06f
-        stars.alpha = 1 - 0.6f * way // Now there are words in front of the bright ones.
+    }
+
+    /** Things that are nearer move faster. */
+    private fun fly(y: Int, end: Int) {
+        sky.flyTo(y, end)
+        val tall = resources.displayMetrics.heightPixels
+        ringed.translationY = tall * 1.05f - y * 0.62f
+        ringed.rotation = -20 + y * 0.004f / resources.displayMetrics.density
+        moon.translationY = tall * 1.75f - y * 0.8f
+        moon.rotation = 120f
     }
 
     private fun look(): OrbLook {
@@ -183,7 +204,7 @@ class MainActivity : Activity() {
         if (cameraGranted()) drawCursor()
         drawBanks()
         drawLearnedNames()
-        body.add(ui.textButton("Show the setup again") { go(Setup.HEAR) }, above = 32)
+        body.add(ui.textButton("Show the setup again") { go(Setup.HEAR) }, above = 56)
     }
 
     private fun drawStatus() {
@@ -291,51 +312,51 @@ class MainActivity : Activity() {
         add(help)
     }
 
-    private fun drawStep(title: String, why: String, buttons: LinearLayout.() -> Unit) {
-        body.add(ui.title(title), above = 32)
-        body.add(ui.body(why), above = 4)
-        body.add(ui.column().apply(buttons), above = 16)
+    /** Dark glass: planets shine through a little, and words stay easy to read. The gaps show them fully. */
+    private fun section(title: String, fill: LinearLayout.() -> Unit) = body.add(ui.column().apply {
+        background = ui.shape(R.color.glass, 24)
+        setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(16))
+        add(ui.title(title))
+        fill()
+    }, above = 44)
+
+    private fun drawStep(title: String, why: String, buttons: LinearLayout.() -> Unit) = section(title) {
+        add(ui.body(why), above = 4)
+        add(ui.column().apply(buttons), above = 16)
     }
 
-    private fun drawCommands() {
-        body.add(ui.title("What you can say"), above = 32)
-        body.add(ui.column().apply {
-            background = ui.shape(R.color.group, 24)
-            setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8))
-            for ((phrase, effect) in COMMANDS) add(ui.row().apply {
-                setPadding(0, ui.dp(10), 0, ui.dp(10))
-                addView(ui.strong(phrase), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(12) })
-                addView(ui.small(effect), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
-            })
-        }, above = 12)
-        body.add(ui.small("After \"scroll down\" or \"scroll up\", keep saying scroll down, scroll up or double tap. " +
-            "It ends with \"stop\" or \"heads up\"."), above = 12)
+    private fun drawCommands() = section("What you can say") {
+        for ((phrase, effect) in COMMANDS) add(ui.row().apply {
+            setPadding(0, ui.dp(10), 0, ui.dp(10))
+            addView(ui.strong(phrase), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(12) })
+            addView(ui.small(effect), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
+        })
+        add(ui.small("After \"scroll down\" or \"scroll up\", keep saying scroll down, scroll up or double tap. " +
+            "It ends with \"stop\" or \"heads up\"."), above = 8)
     }
 
-    private fun drawCursor() {
-        body.add(ui.title("Head cursor"), above = 32)
-        body.add(ui.body("Say \"heads up\", then \"cursor\". Point your nose at the dots once, then move the cursor with your head. It snaps to buttons and app icons. " +
+    private fun drawCursor() = section("Head cursor") {
+        add(ui.body("Say \"heads up\", then \"cursor\". Point your nose at the dots once, then move the cursor with your head. It snaps to buttons and app icons. " +
             "The camera is on only while the cursor is on, and no picture is saved."), above = 4)
-        if (cameraGranted()) body.add(ui.small("While it is on, say: click, double tap, up, down, slower, faster, go back, go home, reset, calibrate or exit."), above = 8)
-        else body.add(ui.primaryButton("Allow camera") { requestPermissions(arrayOf(CAMERA), ASK_CAMERA) }, above = 16)
+        if (cameraGranted()) add(ui.small("While it is on, say: click, double tap, up, down, slower, faster, go back, go home, reset, calibrate or exit."), above = 8)
+        else add(ui.primaryButton("Allow camera") { requestPermissions(arrayOf(CAMERA), ASK_CAMERA) }, above = 16)
     }
 
-    private fun drawBanks() {
-        body.add(ui.title("Bank apps"), above = 32)
-        body.add(ui.body("Banks do not trust apps with Accessibility access. So when a bank app opens, Heads Up turns itself off completely.\n\n" +
-            if (volumeShortcutIsSet(this)) "To turn it on again, hold both volume keys for 3 seconds. Your shortcut is set up."
+    private fun drawBanks() = section("Bank apps") {
+        val context = this@MainActivity
+        add(ui.body("Banks do not trust apps with Accessibility access. So when a bank app opens, Heads Up turns itself off completely.\n\n" +
+            if (volumeShortcutIsSet(context)) "To turn it on again, hold both volume keys for 3 seconds. Your shortcut is set up."
             else "To turn it on again, tap the Heads Up notification.\n\nQuicker: set up a shortcut once. Open Accessibility settings, choose " +
                 "Heads Up, then its shortcut, then the volume keys. After that, holding both volume keys for 3 seconds is enough."), above = 4)
-        body.add(ui.textButton("Open Accessibility settings") { startActivity(accessibilitySettings(this)) }, above = 4)
-        body.add(ui.textButton("Choose bank apps") { startActivity(Intent(this, BankActivity::class.java)) }, above = 4)
+        add(ui.textButton("Open Accessibility settings") { startActivity(accessibilitySettings(context)) }, above = 4)
+        add(ui.textButton("Choose bank apps") { startActivity(Intent(context, BankActivity::class.java)) }, above = 4)
     }
 
-    private fun drawLearnedNames() {
-        body.add(ui.title("Learned names"), above = 32)
-        val learned = learnedNames(this)
-        if (learned.all().isEmpty()) body.add(ui.body("When you pick an app from the choices, the words you said are saved here."), above = 4)
+    private fun drawLearnedNames() = section("Learned names") {
+        val learned = learnedNames(this@MainActivity)
+        if (learned.all().isEmpty()) add(ui.body("When you pick an app from the choices, the words you said are saved here."), above = 4)
         for ((words, component) in learned.all().toSortedMap())
-            body.add(ui.appRow("\"$words\"", "opens ${labelOf(component)}\n${component.substringBefore('/')}", ui.iconOf(component)).apply {
+            add(ui.appRow("\"$words\"", "opens ${labelOf(component)}\n${component.substringBefore('/')}", ui.iconOf(component)).apply {
                 addView(ui.iconButton(R.drawable.ic_delete, "Forget \"$words\"") { learned.forget(words); drawnBody = null; update() })
             }, above = 4)
     }

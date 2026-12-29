@@ -1,18 +1,26 @@
 package com.headsup.assistant
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
+import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import kotlin.math.hypot
 
 /** What is drawn over other apps: a message at the top, or a sheet with choices at the bottom. Main thread only. */
 class ChoicePanel(private val service: AccessibilityService) {
@@ -35,19 +43,25 @@ class ChoicePanel(private val service: AccessibilityService) {
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
     }
 
-    /** A small orange dot: "heads up" was heard, say the command now. */
+    /** A tiny orange sun: "heads up" was heard, say the command now. It ripples with the voice. */
     fun showDot() {
-        val dot = View(service).apply {
-            background = ui.shape(R.color.dot, 8).apply { setStroke(ui.dp(2), service.getColor(R.color.dot_edge)) }
+        val sun = sun().apply {
+            background = InsetDrawable(ui.shape(R.color.dot_edge, 13), ui.dp(7)) // Keeps it visible on light and orange screens.
+            scaleX = 0.4f
+            scaleY = 0.4f
+            animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(2f)).start()
         }
-        show(dot, ui.dp(16), ui.dp(16), Gravity.TOP, animation = 0, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        show(sun, ui.dp(40), ui.dp(40), Gravity.TOP, animation = 0, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
     }
+
+    private fun sun() = OrbView(service, tint = R.color.dot, night = R.color.sun_shade) { OrbLook(1f, true, ListenService.loudness) }
+        .apply { startLit() }
 
     /** Fades out what is shown now, unless something else replaces it first. */
     fun fadeOut(afterMillis: Long = 0) {
         val view = shown ?: return
         // Not setStartDelay: phones with animations turned off would skip that wait.
-        view.postDelayed({ view.animate().alpha(0f).setDuration(400).withEndAction { if (shown === view) hide() } }, afterMillis)
+        view.postDelayed({ view.animate().alpha(0f).scaleX(0.5f).scaleY(0.5f).setDuration(400).withEndAction { if (shown === view) hide() } }, afterMillis)
     }
 
     fun showChoices(heard: String, choices: List<AppEntry>, onOther: () -> Unit, onPick: (AppEntry?) -> Unit) {
@@ -87,13 +101,20 @@ class ChoicePanel(private val service: AccessibilityService) {
         shown = null
     }
 
-    private fun sheet(title: String, hint: String) = ui.column().apply {
-        background = ui.shape(R.color.group, 28)
-        setPadding(0, ui.dp(24), 0, ui.dp(12))
-        for (words in listOf(ui.title(title), ui.small(hint))) {
-            words.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(4))
-            addView(words)
-        }
+    /** The sun moves into the sheet and still shows the voice, because the answer can be spoken. */
+    private fun sheet(title: String, hint: String) = Sheet(service, ui.dp(12 + SUN / 2).toFloat(), ui.dp(16 + SUN / 2).toFloat()).apply {
+        background = StarrySheet(service.getColor(R.color.group), service.getColor(R.color.on_surface), ui.dp(28).toFloat(), ui.dp(1).toFloat())
+        clipToOutline = true
+        setPadding(0, ui.dp(16), 0, ui.dp(12))
+        addView(ui.row().apply {
+            setPadding(ui.dp(12), 0, ui.dp(24), 0)
+            addView(sun(), LinearLayout.LayoutParams(ui.dp(SUN), ui.dp(SUN)))
+            addView(ui.column().apply {
+                setPadding(ui.dp(4), 0, 0, 0)
+                addView(ui.title(title))
+                addView(ui.small(hint))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        })
     }
 
     private fun appButton(name: String, app: AppEntry, onPick: (AppEntry?) -> Unit) =
@@ -103,9 +124,16 @@ class ChoicePanel(private val service: AccessibilityService) {
             setOnClickListener { onPick(app) }
         }
 
-    private fun showSheet(sheet: View, height: Int) =
-        show(sheet, minOf(service.resources.displayMetrics.widthPixels - ui.dp(24), ui.dp(480)), height,
-            Gravity.BOTTOM, android.R.style.Animation_InputMethod)
+    private fun showSheet(sheet: Sheet, height: Int) {
+        show(sheet, minOf(service.resources.displayMetrics.widthPixels - ui.dp(24), ui.dp(480)), height, Gravity.BOTTOM, animation = 0)
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        sheet.open()
+        for (i in 1 until sheet.childCount) sheet.getChildAt(i).run {
+            translationY = ui.dp(28).toFloat()
+            alpha = 0f
+            animate().translationY(0f).alpha(1f).setStartDelay(60L * i).setDuration(320).setInterpolator(DecelerateInterpolator(2f)).start()
+        }
+    }
 
     private fun show(view: View, width: Int, height: Int, edge: Int, animation: Int, extraFlags: Int = 0) {
         hide()
@@ -117,5 +145,29 @@ class ChoicePanel(private val service: AccessibilityService) {
         }
         windows.addView(view, params)
         shown = view
+    }
+
+    private companion object { const val SUN = 64 }
+}
+
+/** Opens as a circle around its sun. */
+private class Sheet(context: Context, private val sunX: Float, private val sunY: Float) : LinearLayout(context) {
+    private val circle = Path()
+    private var opened = 1f
+
+    init { orientation = VERTICAL }
+
+    fun open() = ValueAnimator.ofFloat(0.08f, 1f).setDuration(420).apply {
+        interpolator = DecelerateInterpolator(1.6f)
+        addUpdateListener { opened = it.animatedValue as Float; invalidate() }
+    }.start()
+
+    override fun draw(canvas: Canvas) {
+        if (opened < 1f) {
+            circle.rewind()
+            circle.addCircle(sunX, sunY, opened * hypot(width.toFloat(), height.toFloat()), Path.Direction.CW)
+            canvas.clipPath(circle)
+        }
+        super.draw(canvas)
     }
 }

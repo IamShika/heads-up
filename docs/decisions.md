@@ -31,5 +31,8 @@
 - The cursor follows how the head moves, not where it points. Pointing directly was too fast and every sway moved it.
 - 1.0-b is a space theme, as the user asked: always dark, with the planet and buttons in the wallpaper color. The light look is gone.
 - The planet is drawn by a shader (res/raw/orb.agsl) on Android 13 and newer. Older phones, and phones that refuse the shader, get plain gradients.
-- The planet moves only while the app is open, and stands still while listening is off, to save battery. It gets one loudness number from the microphone, never the sound.
+- Space moves only while the app is open. Slow drifting draws 30 pictures a second, scrolling as many as the screen can. It gets one loudness number from the microphone, never the sound.
 - The first setup can be skipped and shown again. It ends when "heads up" was really heard, because that proves everything works.
+- Sections stand on dark glass, because words on a bright planet could not be read.
+- The dot over other apps is a tiny sun of 40 dp. The bubble stays plain, because scroll mode can last long and an animation would cost battery all that time.
+- The app picker opens with its own circle effect. Android's circular reveal stayed stuck on the long app list in a test.

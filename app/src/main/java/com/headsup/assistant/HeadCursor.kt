@@ -13,7 +13,9 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.math.roundToInt
 
 /** The cursor that follows the nose, snaps to buttons, and its calibration. Main thread only. */
@@ -203,6 +205,10 @@ class CursorView(context: Context) : View(context) {
     }
     private val textSize = 20f * resources.displayMetrics.scaledDensity
     private val orange = context.getColor(R.color.dot)
+    private val sky = StarrySheet(SHADE, Color.WHITE, 0f, resources.displayMetrics.density)
+    private val sun = ball(orange)
+    private val green = ball(GREEN)
+    private val dark = ball(context.getColor(R.color.outline))
     private var scene: Scene? = null
     private var lastPointer = Point(0.5f, 0.5f)
     private var flashUntil = 0L
@@ -213,9 +219,8 @@ class CursorView(context: Context) : View(context) {
     }
 
     fun flash() {
-        flashUntil = SystemClock.uptimeMillis() + 250
+        flashUntil = SystemClock.uptimeMillis() + FLASH
         invalidate()
-        postInvalidateDelayed(260)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -225,16 +230,25 @@ class CursorView(context: Context) : View(context) {
             is Scene.Pointing -> drawPointing(canvas, now)
             null -> Unit
         }
+        if (SystemClock.uptimeMillis() < flashUntil) postInvalidateOnAnimation()
+    }
+
+    private fun drawSky(canvas: Canvas) {
+        sky.setBounds(0, 0, width, height)
+        sky.draw(canvas)
     }
 
     private fun drawCalibrating(canvas: Canvas, now: Scene.Calibrating) {
-        canvas.drawColor(SHADE)
+        drawSky(canvas)
         val x = now.dot.x * width
         val y = now.dot.y * height
         ring(canvas, x, y, 26, Color.argb(77, 255, 255, 255), 360f)
         ring(canvas, x, y, 26, GREEN, 360 * now.progress)
-        circle(canvas, now.dot, 12, orange)
-        circle(canvas, now.dot, 4, Color.WHITE)
+        // A moon goes around the sun while you hold still.
+        val turn = Math.toRadians(360.0 * now.progress - 90)
+        canvas.drawPlanet(x + ui.dp(26) * cos(turn).toFloat(), y + ui.dp(26) * sin(turn).toFloat(), ui.dp(6).toFloat(), green)
+        canvas.drawPlanet(x, y, ui.dp(14).toFloat(), sun)
+        circle(canvas, now.dot, 3, Color.WHITE)
         now.pointer?.let { pointer(canvas, it) }
         write(canvas, "Dot ${now.number} of ${CALIBRATION_DOTS.size}", 0.60f)
         write(canvas, when {
@@ -246,10 +260,10 @@ class CursorView(context: Context) : View(context) {
     }
 
     private fun drawChecking(canvas: Canvas, now: Scene.Checking) {
-        canvas.drawColor(SHADE)
+        drawSky(canvas)
         for (dot in CALIBRATION_DOTS) {
             val done = dot !in now.left
-            circle(canvas, dot, 22, if (done) GREEN else Color.argb(77, 255, 255, 255))
+            canvas.drawPlanet(dot.x * width, dot.y * height, ui.dp(22).toFloat(), if (done) green else dark)
             if (done) tick(canvas, dot)
         }
         now.pointer?.let { pointer(canvas, it) }
@@ -262,8 +276,10 @@ class CursorView(context: Context) : View(context) {
         now.pointer?.let { lastPointer = it } ?: write(canvas, "I can't see your face", 0.12f)
         val pressed = SystemClock.uptimeMillis() < flashUntil
         val held = now.held
+        val wave = 1 - (flashUntil - SystemClock.uptimeMillis()).coerceAtLeast(0) / FLASH.toFloat() // 0 at the click, 1 when it is over.
         if (held == null) {
             pointer(canvas, lastPointer, pressed)
+            if (pressed) wave(canvas, RectF(lastPointer.x * width, lastPointer.y * height, lastPointer.x * width, lastPointer.y * height), 14, wave)
             return
         }
         // Snapped: mark the button itself, and show the head only as a small dot.
@@ -280,8 +296,21 @@ class CursorView(context: Context) : View(context) {
         paint.strokeWidth = ui.dp(3).toFloat()
         canvas.drawRoundRect(area, round, round, paint)
         paint.style = Paint.Style.FILL
+        if (pressed) wave(canvas, area, 0, wave)
         circle(canvas, lastPointer, 6, Color.argb(115, 0, 0, 0))
         circle(canvas, lastPointer, 5, Color.WHITE)
+    }
+
+    /** A click sends out a ring in the shape of what was clicked. */
+    private fun wave(canvas: Canvas, from: RectF, start: Int, part: Float) {
+        val far = ui.dp(start) + ui.dp(26) * (1 - (1 - part) * (1 - part))
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = ui.dp(3).toFloat()
+        paint.color = orange
+        paint.alpha = (255 * (1 - part)).toInt()
+        val round = ui.dp(14) + far
+        canvas.drawRoundRect(from.left - far, from.top - far, from.right + far, from.bottom + far, round, round, paint)
+        paint.style = Paint.Style.FILL
     }
 
     private fun pointer(canvas: Canvas, at: Point, pressed: Boolean = false) {
@@ -330,7 +359,8 @@ class CursorView(context: Context) : View(context) {
     }
 
     private companion object {
-        val SHADE = Color.argb(217, 0, 0, 0)
+        const val FLASH = 320L
+        val SHADE = Color.argb(224, 4, 6, 12)
         val GREEN = Color.rgb(52, 199, 89)
     }
 }

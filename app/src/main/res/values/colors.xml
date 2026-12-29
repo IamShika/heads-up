@@ -4,6 +4,7 @@
     <!-- Space is dark in every phone theme. -->
     <color name="surface">#090B12</color>
     <color name="group">#161925</color>
+    <color name="glass">#CC12151F</color>
     <color name="outline">#3A3F50</color>
     <color name="on_surface">#E6E7F0</color>
     <color name="on_surface_soft">#BCC0CF</color>
@@ -14,6 +15,14 @@
     <!-- The planet by day and by night. -->
     <color name="orb">#ADC6FF</color>
     <color name="orb_night">#0B1426</color>
+    <color name="cloud">#2B4A9E</color>
+    <color name="cloud_warm">#6A2C6E</color>
+    <!-- Planets that pass by while the page scrolls. -->
+    <color name="planet_ringed">#F0B98D</color>
+    <color name="planet_ringed_night">#2A1622</color>
+    <color name="planet_moon">#8FD8CB</color>
+    <color name="planet_moon_night">#0A2224</color>
+    <color name="sun_shade">#A33A00</color>
     <!-- White see-through glass. 60% white keeps the dark words readable over black and over white. -->
     <color name="bubble">#99FFFFFF</color>
     <color name="bubble_edge">#26000000</color>

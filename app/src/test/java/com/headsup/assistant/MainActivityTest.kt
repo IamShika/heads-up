@@ -7,7 +7,6 @@ import android.widget.TextView
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -78,13 +77,11 @@ class MainActivityTest {
         assertTrue(find("App settings")!!.isShown)
     }
 
-    @Test fun `a touch on the bar never reaches what is scrolled under it`() {
+    @Test fun `the page scrolls below the bar, so a touch on the bar cannot press a hidden button`() {
         find("Skip the setup")!!.performClick()
         waitABit()
         val bar = find("Heads Up")!!.parent as View
-        assertFalse(bar.isClickable) // At the top nothing is under it.
-        scroll(content)!!.scrollTo(0, 3000)
-        assertTrue(bar.isClickable)
+        assertTrue(bar.height > 0 && scroll(content)!!.top >= bar.bottom)
     }
 
     private fun allowActions() = set(ActionService::class.java, "instance", Robolectric.setupService(ActionService::class.java))

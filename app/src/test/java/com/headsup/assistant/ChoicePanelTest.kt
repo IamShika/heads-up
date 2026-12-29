@@ -1,6 +1,7 @@
 package com.headsup.assistant
 
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams
 import android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
 import android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -12,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /** Checks the windows themselves: their size, and that they do nothing to the screen behind them. */
 @RunWith(RobolectricTestRunner::class)
@@ -35,7 +37,7 @@ class ChoicePanelTest {
 
     @Test fun `listening dot is tiny and lets touches through`() {
         panel.showDot()
-        assertTrue("size ${window().width} x ${window().height}", window().width in 1..40 && window().height in 1..40)
+        assertTrue("size ${window().width} x ${window().height}", window().width in 1..80 && window().height in 1..80) // 40 dp
         assertEquals(FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCHABLE, window().flags)
     }
 
@@ -50,5 +52,15 @@ class ChoicePanelTest {
         panel.showAllApps(apps) {}
         assertTrue("height ${window().height}", window().height in 1 until 1782)
         assertEquals(FLAG_NOT_FOCUSABLE, window().flags)
+    }
+
+    @Test fun `both sheets open fully`() {
+        for (open in listOf<() -> Unit>({ panel.showChoices("you tube", apps, {}, {}) }, { panel.showAllApps(apps) {} })) {
+            open()
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            val sheet = ChoicePanel::class.java.getDeclaredField("shown").apply { isAccessible = true }.get(panel) as ViewGroup
+            assertEquals(1f, sheet.javaClass.getDeclaredField("opened").apply { isAccessible = true }.get(sheet))
+            for (i in 0 until sheet.childCount) assertEquals(1f, sheet.getChildAt(i).alpha)
+        }
     }
 }

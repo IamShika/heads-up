@@ -17,16 +17,18 @@ import android.view.View
 data class OrbLook(val dawn: Float, val heard: Boolean, val loudness: Float)
 
 /** A small planet that shows if the app listens and what it hears. It asks [look] before every picture. */
-class OrbView(context: Context, private val look: () -> OrbLook) : View(context) {
+class OrbView(context: Context, tint: Int = R.color.orb, night: Int = R.color.orb_night, private val look: () -> OrbLook) : View(context) {
     private val motion = OrbMotion()
     private var drawnAt = 0L
-    private val shaded = if (Build.VERSION.SDK_INT >= 33) ShadedOrb.make(context) else null
-    private val simple by lazy { SimpleOrb(context) }
+    private val planet = Planet(context, context.getColor(tint), context.getColor(night))
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO // The words next to it say the same.
         if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = 60f // More would only cost battery.
     }
+
+    /** Starts in full light instead of with a sunrise. */
+    fun startLit() = motion.jump(1f, false)
 
     fun poke() {
         motion.poke()
@@ -40,9 +42,7 @@ class OrbView(context: Context, private val look: () -> OrbLook) : View(context)
         val look = look()
         if (ValueAnimator.areAnimatorsEnabled()) motion.step(look.dawn, look.heard, look.loudness, dt)
         else motion.jump(look.dawn, look.heard)
-        // Some screenshot tools draw without the graphics chip, and shaders cannot do that.
-        if (Build.VERSION.SDK_INT >= 33 && shaded != null && canvas.isHardwareAccelerated) shaded.draw(canvas, width, motion)
-        else simple.draw(canvas, width, motion)
+        planet.draw(canvas, width, motion)
         if (!motion.resting) postInvalidateOnAnimation()
     }
 
@@ -53,15 +53,28 @@ class OrbView(context: Context, private val look: () -> OrbLook) : View(context)
     }
 }
 
+/** Draws a planet as well as this phone can. */
+class Planet(context: Context, tint: Int, night: Int) {
+    private val sun = context.getColor(R.color.dot)
+    private val shaded = if (Build.VERSION.SDK_INT >= 33) ShadedOrb.make(context, tint, night, sun) else null
+    private val simple by lazy { SimpleOrb(tint, night, sun) }
+
+    fun draw(canvas: Canvas, size: Int, motion: OrbMotion) {
+        // Some screenshot tools draw without the graphics chip, and shaders cannot do that.
+        if (Build.VERSION.SDK_INT >= 33 && shaded != null && canvas.isHardwareAccelerated) shaded.draw(canvas, size, motion)
+        else simple.draw(canvas, size, motion)
+    }
+}
+
 /** Draws res/raw/orb.agsl. */
 @TargetApi(33)
-private class ShadedOrb(private val shader: RuntimeShader, context: Context) {
+private class ShadedOrb(private val shader: RuntimeShader, tint: Int, night: Int, sun: Int) {
     private val paint = Paint().apply { shader = this@ShadedOrb.shader }
 
     init {
-        shader.setColorUniform("tint", context.getColor(R.color.orb))
-        shader.setColorUniform("deep", context.getColor(R.color.orb_night))
-        shader.setColorUniform("sun", context.getColor(R.color.dot))
+        shader.setColorUniform("tint", tint)
+        shader.setColorUniform("deep", night)
+        shader.setColorUniform("sun", sun)
     }
 
     fun draw(canvas: Canvas, size: Int, motion: OrbMotion) {
@@ -76,8 +89,8 @@ private class ShadedOrb(private val shader: RuntimeShader, context: Context) {
 
     companion object {
         /** Null if this phone's graphics chip refuses it. The simple orb takes over. */
-        fun make(context: Context): ShadedOrb? = try {
-            ShadedOrb(RuntimeShader(context.resources.openRawResource(R.raw.orb).bufferedReader().use { it.readText() }), context)
+        fun make(context: Context, tint: Int, night: Int, sun: Int): ShadedOrb? = try {
+            ShadedOrb(RuntimeShader(context.resources.openRawResource(R.raw.orb).bufferedReader().use { it.readText() }), tint, night, sun)
         } catch (e: IllegalArgumentException) {
             android.util.Log.w("HeadsUp", "Orb shader refused", e)
             null
@@ -86,18 +99,18 @@ private class ShadedOrb(private val shader: RuntimeShader, context: Context) {
 }
 
 /** The same planet from plain gradients, for Android 12 and older. Measured in planets: its edge is at 1. */
-private class SimpleOrb(context: Context) {
-    private val night = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.orb_night) }
-    private val day = ball(context.getColor(R.color.orb))
-    private val sun = ball(context.getColor(R.color.dot))
-    private val dayGlow = glow(context.getColor(R.color.orb))
-    private val sunGlow = glow(context.getColor(R.color.dot))
+private class SimpleOrb(tint: Int, nightColor: Int, sunColor: Int) {
+    private val night = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = nightColor }
+    private val day = ball(tint)
+    private val sun = ball(sunColor)
+    private val dayGlow = glow(tint)
+    private val sunGlow = glow(sunColor)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(R.color.orb)
+        color = tint
         style = Paint.Style.STROKE
         strokeWidth = 0.02f
     }
-    private val wave = Paint(edge).apply { color = context.getColor(R.color.dot) }
+    private val wave = Paint(edge).apply { color = sunColor }
 
     fun draw(canvas: Canvas, size: Int, motion: OrbMotion) {
         val save = canvas.save()
@@ -133,7 +146,15 @@ private fun gradient(x: Float, y: Float, radius: Float, colors: IntArray, places
     shader = RadialGradient(x, y, radius, colors, places, Shader.TileMode.CLAMP)
 }
 
-private fun mix(a: Int, b: Int, share: Float): Int {
+fun Canvas.drawPlanet(x: Float, y: Float, radius: Float, ball: Paint) {
+    save()
+    translate(x, y)
+    scale(radius, radius)
+    drawCircle(0f, 0f, 1f, ball)
+    restore()
+}
+
+fun mix(a: Int, b: Int, share: Float): Int {
     fun part(of: (Int) -> Int) = (of(a) + (of(b) - of(a)) * share).toInt()
     return Color.rgb(part(Color::red), part(Color::green), part(Color::blue))
 }
