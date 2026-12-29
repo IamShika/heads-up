@@ -20,6 +20,15 @@ import android.widget.TextView
 /** Setup steps, Start and Stop, and the learned names. */
 class MainActivity : Activity() {
     private lateinit var page: LinearLayout
+    private val main = Handler(Looper.getMainLooper())
+    private var drawn: Any? = null
+    // Android and the service report changes late, so the page checks once a second while it is open.
+    private val refresh = object : Runnable {
+        override fun run() {
+            if (drawn != state()) draw()
+            main.postDelayed(this, 1000)
+        }
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -30,7 +39,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         draw()
+        main.postDelayed(refresh, 1000)
     }
+
+    override fun onPause() {
+        main.removeCallbacks(refresh)
+        super.onPause()
+    }
+
+    private fun state() = listOf(micGranted(), ActionService.instance != null, ListenService.status)
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         // After two refusals Android stops asking, so the only way left is the app's settings page.
@@ -40,6 +57,7 @@ class MainActivity : Activity() {
 
     private fun draw() {
         page.removeAllViews()
+        drawn = state()
         val actionsOn = ActionService.instance != null
         text("Heads Up", 28f)
         text("Say \"heads up\", wait for the beep, then say a command. Everything stays on this phone.")
@@ -50,14 +68,16 @@ class MainActivity : Activity() {
         text("2. Accessibility access: ${if (actionsOn) "on" else "needed"}", 20f)
         if (!actionsOn) {
             text("Lets the app take screenshots, go back, go home, scroll and open apps for you. It cannot read your screen.")
-            text("If the switch is grey: open App settings below, tap the three dots, then \"Allow restricted settings\".")
+            text("If the switch is grey, tap it once and close the message. Then open App settings below, tap the three dots, " +
+                "and choose \"Allow restricted settings\". Then come back and turn the switch on.")
             button("Open Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             button("App settings") { openAppSettings() }
         }
 
-        text("3. Listening: ${if (ListenService.running) "on" else "off"}", 20f)
-        if (ListenService.running) button("Stop") { ListenService.stop(this); drawSoon() }
-        else button("Start", enabled = micGranted() && actionsOn) { ListenService.start(this); drawSoon() }
+        val status = ListenService.status
+        text("3. Status: ${status ?: "off"}", 20f)
+        if (status != null) button("Stop") { ListenService.stop(this) }
+        else button("Start", enabled = micGranted() && actionsOn) { ListenService.start(this) }
 
         text("Commands", 20f)
         text("screenshot\nopen [app name]\ngo back\ngo home\nscroll down\nscroll up\nwrong app")
@@ -84,9 +104,6 @@ class MainActivity : Activity() {
     } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
         "an app that was removed"
     }
-
-    /** The service needs a moment to start or stop before its state is right. */
-    private fun drawSoon() { Handler(Looper.getMainLooper()).postDelayed({ draw() }, 300) }
 
     private fun text(words: String, size: Float = 16f) =
         page.addView(TextView(this).apply { text = words; textSize = size; setPadding(0, 24, 0, 8) })

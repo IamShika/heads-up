@@ -74,6 +74,11 @@ class HearingTest {
         assertNull(hearing("two").hearChoice { false })
     }
 
+    @Test fun `other talk never picks an app`() {
+        for (sound in listOf("wake", "talk", "nonsense", "go_home", "open_facebook"))
+            assertNull(sound, hearing(sound, "silence").hearChoice { true })
+    }
+
     private companion object {
         val model by lazy { Model("src/main/assets/model-en-us") }
     }

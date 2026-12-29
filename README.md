@@ -17,7 +17,8 @@ When the 3 choices show, say "one", "two", "three" or "none", or tap. The app re
 1. Open the APK on your phone and allow installing from that source.
 2. Open Heads Up and press **Allow microphone and notifications**.
 3. Press **Open Accessibility settings**, find Heads Up and turn it on.
-   If the switch is grey, open **App settings** in Heads Up, tap the three dots, then **Allow restricted settings**.
+   If the switch is grey, tap it once and close the message. Then open **App settings** in Heads Up, tap the three dots,
+   and choose **Allow restricted settings**. Then come back and turn the switch on.
 4. Go back to Heads Up and press **Start**.
 
 After the phone restarts, open Heads Up and press Start again. Android does not let an app turn on the microphone by itself.
@@ -42,7 +43,7 @@ Measured with 5 computer-made voices, not real people, on 2026-12-29:
 - Fixed commands: 34 of 35 times.
 - 15 well-known app names: 74 of 75 times.
 - Shopee, Lazada and Roblox: not known to the speech model, so they need a pick.
-- Learned names said again at a different speed: about 88 of 100 times.
+- Learned names said again at a different speed: 141 of 160 times.
 
 ## Build
 

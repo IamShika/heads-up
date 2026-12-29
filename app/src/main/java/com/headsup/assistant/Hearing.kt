@@ -46,14 +46,17 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         return parseCommand("open $name")?.let { Heard.Do(it) } ?: Heard.Unknown
     }
 
-    /** Listens for "one", "two", "three" or "none" while the panel is open. */
+    /**
+     * Listens for "one", "two", "three" or "none" while the panel is open.
+     * The pick is remembered, so only a finished answer with nothing else in it counts.
+     */
     fun hearChoice(stillOpen: () -> Boolean): String? = recognizer(grammar(CHOICES)).use { recognizer ->
         repeat(CHOICE_WINDOW) {
             if (!stillOpen()) return null
-            val text = recognizer.hear(read() ?: return null)
-            text.split(" ").firstOrNull { it in CHOICES }?.let { return it }
+            val chunk = read() ?: return null
+            if (recognizer.acceptWaveForm(chunk, chunk.size)) textIn(recognizer.result).takeIf { it in CHOICES }?.let { return it }
         }
-        null
+        textIn(recognizer.finalResult).takeIf { it in CHOICES }
     }
 
     private fun hearAnything(sound: List<ShortArray>, fromSample: Int): String = Recognizer(model, SAMPLE_RATE).use { recognizer ->

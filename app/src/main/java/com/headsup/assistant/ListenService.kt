@@ -21,7 +21,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.util.Log
 import java.io.IOException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 import org.vosk.Model
@@ -41,14 +43,18 @@ class ListenService : Service() {
     @Volatile private var otherAppRecording = false
     @Volatile private var unlocked = false
     @Volatile private var ownSession: Int? = null
+    @Volatile private var apps = emptyList<AppEntry>()
     private var recorder: AudioRecord? = null
-    private var shownStatus: String? = null
     private var worker: Thread? = null
 
     private val recordings = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) = checkRecordings(configs)
     }
-    private val screenEvents = receiver { checkLock(); wakeWorker() }
+    private val screenEvents = receiver {
+        checkLock()
+        if (!unlocked) ActionService.instance?.closePanel() // The panel would stay visible over the lock screen.
+        wakeWorker()
+    }
     private val appEvents = receiver { appsChanged = true }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -75,9 +81,9 @@ class ListenService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(NOTIFICATION, notification("Getting ready"))
+        if (worker == null) status = "Getting ready. The first time takes a little longer."
+        startForeground(NOTIFICATION, notification(status.orEmpty()))
         if (worker == null) {
-            running = true
             worker = thread(name = "listening") { work() }
         }
         // Android does not let a microphone service restart by itself, so the user presses Start again.
@@ -85,9 +91,11 @@ class ListenService : Service() {
     }
 
     override fun onDestroy() {
-        running = false
-        stopping = true
-        wakeWorker()
+        synchronized(change) {
+            stopping = true
+            status = null
+            change.notifyAll()
+        }
         unregisterReceiver(screenEvents)
         unregisterReceiver(appEvents)
         audio.unregisterAudioRecordingCallback(recordings)
@@ -104,20 +112,28 @@ class ListenService : Service() {
         }
         model.use {
             val hearing = Hearing(it, ::nextChunk)
-            var apps = emptyList<AppEntry>()
             while (!stopping) {
-                if (appsChanged) {
-                    appsChanged = false
-                    apps = installedApps(this)
+                refreshApps()
+                if (!micAllowed()) {
+                    releaseMic()
+                    sleepUntilChange()
+                } else if (hearing.waitForWake()) {
+                    refreshApps() // An app may have been installed while waiting.
+                    takeCommand(hearing)
                 }
-                if (!micAllowed()) sleepUntilChange() else if (hearing.waitForWake()) takeCommand(hearing, apps)
             }
             releaseMic()
         }
     }
 
-    private fun takeCommand(hearing: Hearing, apps: List<AppEntry>) {
-        onMain { ActionService.instance?.showListening() }
+    private fun refreshApps() {
+        if (!appsChanged) return
+        appsChanged = false
+        apps = installedApps(this)
+    }
+
+    private fun takeCommand(hearing: Hearing) {
+        onMain { ActionService.instance?.showListening(); true }
         beep(ToneGenerator.TONE_PROP_BEEP)
         val heard = hearing.hearCommand(knownNames(apps, learnedNames(this).all().keys))
         val done = onMain {
@@ -130,7 +146,7 @@ class ListenService : Service() {
         val actions = ActionService.instance ?: return
         if (!actions.waitingForChoice) return
         val choice = hearing.hearChoice { actions.waitingForChoice }
-        onMain { if (actions.waitingForChoice) actions.answer(choice ?: "none") }
+        onMain { if (actions.waitingForChoice) actions.answer(choice ?: "none"); true }
     }
 
     /** The next 100 ms of sound, or null when the microphone must stop. */
@@ -207,12 +223,22 @@ class ListenService : Service() {
         Unit // No sound is free right now. The message on screen still shows.
     }
 
-    private fun <T> onMain(action: () -> T): T = FutureTask(action).also { main.post(it) }.get()
+    /** Runs on the main thread and waits. False if it failed, for example because access was just switched off. */
+    private fun onMain(action: () -> Boolean): Boolean = try {
+        FutureTask(action).also { main.post(it) }.get()
+    } catch (e: ExecutionException) {
+        Log.w("HeadsUp", "Action failed", e.cause)
+        false
+    }
 
     private fun showStatus(status: String) {
-        if (status == shownStatus || stopping) return
-        shownStatus = status
-        notifications.notify(NOTIFICATION, notification(status))
+        if (status == Companion.status) return
+        // Locked, so a late update cannot bring the status back after Stop.
+        synchronized(change) {
+            if (stopping) return
+            Companion.status = status
+            notifications.notify(NOTIFICATION, notification(status))
+        }
     }
 
     private fun notification(status: String): Notification {
@@ -234,7 +260,8 @@ class ListenService : Service() {
     }
 
     companion object {
-        @Volatile var running = false
+        /** What the service is doing now, or null while it is off. */
+        @Volatile var status: String? = null
             private set
         private const val ACTION_STOP = "stop"
         private const val CHANNEL = "listening"
