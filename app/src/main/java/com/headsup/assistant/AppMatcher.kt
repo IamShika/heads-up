@@ -12,12 +12,18 @@ fun matchApp(heard: String, apps: List<AppEntry>): Match {
     val wanted = letters(heard)
     apps.filter { letters(it.label) == wanted }.singleOrNull()?.let { return Match.Sure(it) }
 
-    val ranked = apps.map { it to score(wanted, letters(it.label)) }.sortedByDescending { it.second }
+    val ranked = rank(wanted, apps)
     val best = ranked.firstOrNull() ?: return Match.Unsure(emptyList())
     val lead = best.second - (ranked.getOrNull(1)?.second ?: 0.0)
     return if (best.second >= SURE_SCORE && lead >= SURE_LEAD) Match.Sure(best.first)
     else Match.Unsure(ranked.take(3).map { it.first })
 }
+
+/** Every app, closest name first. */
+fun closest(heard: String, apps: List<AppEntry>): List<AppEntry> = rank(letters(heard), apps).map { it.first }
+
+private fun rank(wanted: String, apps: List<AppEntry>) =
+    apps.map { it to score(wanted, letters(it.label)) }.sortedByDescending { it.second }
 
 private const val SURE_SCORE = 0.80
 private const val SURE_LEAD = 0.10
@@ -34,7 +40,7 @@ private fun score(a: String, b: String): Double {
 
 /** Keeps the first letter and the consonants, written the same way for the same sound. */
 private fun soundKey(name: String): String {
-    val same = name.replace("ck", "k").replace("ph", "f").replace('c', 'k').replace('q', 'k').replace('z', 's')
+    val same = name.replace("ck", "k").replace("ph", "f").replace('c', 'k').replace('q', 'k').replace('z', 's').replace("x", "ks")
     return same.filterIndexed { i, ch -> i == 0 || (ch !in "aeiou" && ch != same[i - 1]) }
 }
 

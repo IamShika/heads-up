@@ -48,4 +48,16 @@ class AppMatcherTest {
         assertEquals(Match.Unsure(emptyList()), matchApp("camera", emptyList()))
         assertTrue(matchApp("camera", listOf(app("★"))) is Match.Unsure)
     }
+
+    @Test fun `words the speech test really heard for Roblox find it`() {
+        val apps = phone + app("Roblox")
+        assertEquals(Match.Sure(app("Roblox")), matchApp("rob locks", apps))
+        assertEquals("Roblox", (matchApp("roadblocks", apps) as Match.Unsure).top.first().label)
+    }
+
+    @Test fun `closest ranks every app`() {
+        val ranked = closest("cap cut", phone)
+        assertEquals("CapCut", ranked.first().label)
+        assertEquals(phone.size, ranked.size)
+    }
 }
