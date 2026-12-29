@@ -13,4 +13,7 @@
     <color name="bubble">#99FFFFFF</color>
     <color name="bubble_edge">#26000000</color>
     <color name="on_bubble">#1A1A1A</color>
+    <!-- "Heads up" was heard. The dark edge keeps it visible on light and orange screens. -->
+    <color name="dot">#FF9500</color>
+    <color name="dot_edge">#66000000</color>
 </resources>

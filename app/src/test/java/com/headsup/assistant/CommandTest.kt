@@ -20,6 +20,39 @@ class CommandTest {
         assertEquals(Command.Stop, parseCommand("stop"))
     }
 
+    @Test fun `back and home also work alone`() {
+        assertEquals(Command.Back, parseCommand("back"))
+        assertEquals(Command.Home, parseCommand("home"))
+    }
+
+    @Test fun `timers understand seconds, minutes, hours and mixes`() {
+        val expected = mapOf(
+            "set timer for five minutes" to 300,
+            "set a timer for one minute" to 60,
+            "set timer for a minute" to 60,
+            "set timer for forty five seconds" to 45,
+            "set timer for an hour" to 3600,
+            "set timer for half an hour" to 1800,
+            "set a timer for one hour and thirty minutes" to 5400,
+            "set timer for two hours fifteen minutes" to 8100,
+            "set timer for twenty four hours" to 86400,
+        )
+        for ((said, seconds) in expected) assertEquals(said, Command.Timer(seconds), parseCommand(said))
+    }
+
+    @Test fun `unclear timers are refused, never guessed`() {
+        for (said in listOf("set timer for", "set timer for five", "set timer for minutes", "set timer for five go minutes",
+            "set timer for five five minutes", "set timer for twenty twenty minutes", "set timer for five ten minutes",
+            "set timer for half", "set timer for thirty hours", "set timer for five minutes five"))
+            assertNull(said, parseCommand(said))
+    }
+
+    @Test fun `timer length is shown in words`() {
+        assertEquals("5 minutes", timerText(300))
+        assertEquals("1 hour 30 minutes", timerText(5400))
+        assertEquals("1 minute 1 second", timerText(61))
+    }
+
     @Test fun `open keeps the app words`() = assertEquals(Command.Open("cap cut"), parseCommand("open cap cut"))
 
     @Test fun `the before an app name is dropped`() =

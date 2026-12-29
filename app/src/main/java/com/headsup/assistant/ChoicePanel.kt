@@ -35,6 +35,21 @@ class ChoicePanel(private val service: AccessibilityService) {
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
     }
 
+    /** A small orange dot: "heads up" was heard, say the command now. */
+    fun showDot() {
+        val dot = View(service).apply {
+            background = ui.shape(R.color.dot, 8).apply { setStroke(ui.dp(2), service.getColor(R.color.dot_edge)) }
+        }
+        show(dot, ui.dp(16), ui.dp(16), Gravity.TOP, animation = 0, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    }
+
+    /** Fades out what is shown now, unless something else replaces it first. */
+    fun fadeOut(afterMillis: Long = 0) {
+        val view = shown ?: return
+        // Not setStartDelay: phones with animations turned off would skip that wait.
+        view.postDelayed({ view.animate().alpha(0f).setDuration(400).withEndAction { if (shown === view) hide() } }, afterMillis)
+    }
+
     fun showChoices(heard: String, choices: List<AppEntry>, onOther: () -> Unit, onPick: (AppEntry?) -> Unit) {
         val sheet = sheet("Which app?", "I heard \"$heard\". Say the number, or tap.")
         choices.forEachIndexed { i, app -> sheet.add(appButton("${i + 1}. ${app.label}", app, onPick), above = if (i == 0) 8 else 0) }

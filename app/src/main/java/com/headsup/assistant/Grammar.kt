@@ -12,8 +12,9 @@ sealed interface Heard {
 
 const val UNKNOWN_WORD = "[unk]"
 const val WAKE_PHRASE = "heads up"
-val FIXED_PHRASES = listOf("screenshot", "screen shot", "take a screenshot", "take screenshot", "go back", "go home",
-    "scroll down", "scroll up", "double tap", "stop", "wrong app")
+val FIXED_PHRASES = listOf("screenshot", "screen shot", "take a screenshot", "take screenshot", "go back", "back",
+    "go home", "home",
+    "scroll down", "scroll up", "double tap", "stop", "wrong app") + TIMER_PHRASES
 
 /** What works in scroll mode without saying "heads up" again. */
 val REMOTE_PHRASES = listOf("scroll down", "scroll up", "double tap", "stop")

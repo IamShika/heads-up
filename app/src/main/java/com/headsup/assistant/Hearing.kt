@@ -24,6 +24,10 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         awake
     }
 
+    /** What was heard last, for the setup screen. */
+    var lastWords = ""
+        private set
+
     /** Listens for one command. Returns null if the microphone had to stop. */
     fun hearCommand(names: Set<String>): Heard? {
         val sound = mutableListOf<ShortArray>()
@@ -39,10 +43,12 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
                     break
                 }
             }
+            lastWords = words.joinToString(" ") { it.text }.replace(UNKNOWN_WORD, "…")
             interpret(words, names)
         }
         if (heard !is Heard.UnclearName) return heard
         val name = hearAnything(sound, (heard.fromSeconds * SAMPLE_RATE).toInt())
+        lastWords = "open $name"
         return parseCommand("open $name")?.let { Heard.Do(it) } ?: Heard.Unknown
     }
 

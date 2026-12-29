@@ -33,6 +33,12 @@ class ChoicePanelTest {
         assertEquals(LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, window().type)
     }
 
+    @Test fun `listening dot is tiny and lets touches through`() {
+        panel.showDot()
+        assertTrue("size ${window().width} x ${window().height}", window().width in 1..40 && window().height in 1..40)
+        assertEquals(FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCHABLE, window().flags)
+    }
+
     @Test fun `choices can be tapped and do not dim or cover the screen`() {
         panel.showChoices("you tube", apps, {}, {})
         assertEquals(WRAP_CONTENT, window().height)

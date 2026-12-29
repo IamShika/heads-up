@@ -50,7 +50,7 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    private fun state() = listOf(micGranted(), ActionService.instance != null, ListenService.status)
+    private fun state() = listOf(micGranted(), ActionService.instance != null, ListenService.status, ListenService.lastCommand)
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         // After two refusals Android stops asking, so the only way left is the app's settings page.
@@ -87,12 +87,13 @@ class MainActivity : Activity() {
             setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(24))
             add(ui.text(status ?: "Off", 24f, color).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
             val hint = when {
-                listening -> "Wait for the beep before the command. On silent, wait for the buzz."
+                listening -> "Speak when you see the orange dot."
                 status == null && canStart -> "Press Start to listen for \"heads up\"."
                 status == null -> "Finish the setup below first."
                 else -> null // The other statuses say it all.
             }
             if (hint != null) add(ui.text(hint, 16f, color), above = 4)
+            ListenService.lastCommand?.let { add(ui.text("Last heard: $it", 14f, color), above = 12) }
             if (status != null) add(ui.primaryButton("Stop") { ListenService.stop(this@MainActivity) }, above = 20)
             else add(ui.primaryButton("Start") { ListenService.start(this@MainActivity) }.apply {
                 isEnabled = canStart
@@ -154,8 +155,9 @@ class MainActivity : Activity() {
             "scroll down" to "Swipes, then waits for more",
             "scroll up" to "Swipes, then waits for more",
             "double tap" to "Taps the middle twice",
-            "go back" to "Like the Back button",
-            "go home" to "Like the Home button",
+            "set timer for five minutes" to "Hours and seconds work too",
+            "go back" to "Or just \"back\"",
+            "go home" to "Or just \"home\"",
         )
     }
 }

@@ -18,3 +18,5 @@
 - Colors follow the wallpaper on Android 12 and newer, with a fixed blue set for older phones.
 - No "Listening" bubble, because it blocked the view. A beep says "go ahead", or a buzz when the phone is silent.
 - Robolectric was added for tests only. Version 0.3 passed width and height where Android expects window type and options, and nothing here checked the window itself.
+- Timers run in the phone's clock app. A timer sentence with any unclear word is refused, never guessed.
+- "Go back" needed very clear speech on a real phone, so "back" and "home" alone work too. "Last heard" on the main screen shows what went wrong.

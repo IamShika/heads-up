@@ -1,12 +1,13 @@
 # Heads Up
 
-A free, offline voice assistant for Android 10 and newer. Say "heads up", wait for the beep (or a buzz when the phone is silent), then say a command.
+A free, offline voice assistant for Android 10 and newer. Say "heads up", wait for the orange dot and the beep (or a buzz when the phone is silent), then say a command.
 
 | Say | Result |
 |---|---|
 | screenshot | Takes a screenshot |
 | open [app name] | Opens the app, or shows the 3 closest names |
-| go back, go home | Same as the Back and Home buttons |
+| go back, go home | Same as the Back and Home buttons. "Back" and "home" alone work too |
+| set timer for five minutes | Starts a timer in the phone's clock app, up to 24 hours |
 | scroll down, scroll up | Swipes the screen and starts scroll mode |
 | double tap | Taps the middle of the screen twice |
 | wrong app | Shows the choices again after the wrong app opened |

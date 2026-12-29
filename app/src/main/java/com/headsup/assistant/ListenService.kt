@@ -138,11 +138,24 @@ class ListenService : Service() {
 
     /** Returns true if "heads up" was said again, so another command follows. */
     private fun takeCommand(hearing: Hearing): Boolean {
-        onMain { ActionService.instance?.closePanel(); true } // Nothing of ours may be left on a screenshot.
+        onMain { ActionService.instance?.showDot(); true }
         beep(ToneGenerator.TONE_PROP_BEEP)
         val heard = hearing.hearCommand(knownNames(apps, learnedNames(this).all().keys))
         val done = onMain {
-            if (heard is Heard.Do) ActionService.instance?.perform(heard.command, apps) ?: false else heard == null
+            val actions = ActionService.instance
+            if (heard is Heard.Do) {
+                actions?.closePanel()
+                actions?.perform(heard.command, apps) ?: false
+            } else {
+                actions?.fadeDot()
+                heard == null
+            }
+        }
+        if (heard != null) lastCommand = when {
+            hearing.lastWords.isBlank() -> "nothing"
+            heard is Heard.Unknown -> "\"${hearing.lastWords}\", not a command"
+            done -> "\"${hearing.lastWords}\", done"
+            else -> "\"${hearing.lastWords}\", but it could not be done"
         }
         if (!done) beep(ToneGenerator.TONE_PROP_NACK)
         else if (heard is Heard.Do && (heard.command == Command.ScrollDown || heard.command == Command.ScrollUp))
@@ -296,6 +309,9 @@ class ListenService : Service() {
     companion object {
         /** What the service is doing now, or null while it is off. */
         @Volatile var status: String? = null
+            private set
+        /** What was heard last and what came of it, so a problem can be seen on the phone. */
+        @Volatile var lastCommand: String? = null
             private set
         const val READY = "Say \"heads up\", then a command"
         private const val ACTION_STOP = "stop"

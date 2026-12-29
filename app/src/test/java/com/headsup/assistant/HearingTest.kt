@@ -43,6 +43,18 @@ class HearingTest {
         assertEquals(Heard.Do(Command.Home), hearing.hearCommand(names))
     }
 
+    @Test fun `hears go back and timers`() {
+        assertEquals(Heard.Do(Command.Back), hearing("go_back").hearCommand(names))
+        assertEquals(Heard.Do(Command.Timer(300)), hearing("timer_five").hearCommand(names))
+        assertEquals(Heard.Do(Command.Timer(5400)), hearing("timer_long").hearCommand(names))
+    }
+
+    @Test fun `remembers the words it heard, to show them in the app`() {
+        val hearing = hearing("go_back")
+        hearing.hearCommand(names)
+        assertEquals("go back", hearing.lastWords)
+    }
+
     @Test fun `hears a known app name`() =
         assertEquals(Heard.Do(Command.Open("facebook")), hearing("open_facebook").hearCommand(names))
 

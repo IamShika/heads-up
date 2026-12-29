@@ -6,12 +6,16 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
+import android.provider.AlarmClock
 import android.view.accessibility.AccessibilityEvent
 
 /** Does what was asked. Android runs it while Accessibility access is on. Main thread only. */
 class ActionService : AccessibilityService() {
     private val panel by lazy { ChoicePanel(this) }
     private val learned by lazy { learnedNames(this) }
+    private val main = Handler(Looper.getMainLooper())
     private var choices = emptyList<AppEntry>()
     private var lastHeard: String? = null
     private var lastOpened: AppEntry? = null
@@ -32,17 +36,21 @@ class ActionService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
+    fun showDot() = panel.showDot()
+    fun fadeDot() = panel.fadeOut()
     fun showScrollMode() = panel.showMessage("Scroll mode")
 
     /** Returns false if it could not be done. */
     fun perform(command: Command, apps: List<AppEntry>): Boolean = when (command) {
-        Command.Screenshot -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+        // The short wait lets the orange dot leave the screen first.
+        Command.Screenshot -> main.postDelayed({ performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }, 300)
         Command.Back -> performGlobalAction(GLOBAL_ACTION_BACK)
         Command.Home -> performGlobalAction(GLOBAL_ACTION_HOME)
         Command.ScrollDown -> swipe(from = 0.7f, to = 0.3f)
         Command.ScrollUp -> swipe(from = 0.3f, to = 0.7f)
         Command.DoubleTap -> doubleTap()
         Command.Stop -> true
+        is Command.Timer -> setTimer(command.seconds)
         is Command.Open -> open(command.heard, apps)
         Command.WrongApp -> correctLast(apps)
     }
@@ -102,6 +110,19 @@ class ActionService : AccessibilityService() {
 
     private fun swipe(from: Float, to: Float) = touch(GestureDescription.StrokeDescription(
         middle(from).apply { lineTo(resources.displayMetrics.widthPixels / 2f, resources.displayMetrics.heightPixels * to) }, 0, 300))
+
+    /** The phone's own clock app runs the timer, so it still rings if this app is stopped. */
+    private fun setTimer(seconds: Int): Boolean = try {
+        startActivity(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        panel.showMessage("Timer: ${timerText(seconds)}") // Numbers are easy to mishear, so show what was understood.
+        panel.fadeOut(afterMillis = 3000)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
 
     /** Two short taps, 100 ms apart, in the middle of the screen. */
     private fun doubleTap() = touch(
