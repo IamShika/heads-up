@@ -118,8 +118,9 @@ class ListenService : Service() {
                     releaseMic()
                     sleepUntilChange()
                 } else if (hearing.waitForWake()) {
-                    refreshApps() // An app may have been installed while waiting.
-                    takeCommand(hearing)
+                    do {
+                        refreshApps() // An app may have been installed while waiting.
+                    } while (takeCommand(hearing))
                 }
             }
             releaseMic()
@@ -132,7 +133,8 @@ class ListenService : Service() {
         apps = installedApps(this)
     }
 
-    private fun takeCommand(hearing: Hearing) {
+    /** Returns true if "heads up" was said again, so another command follows. */
+    private fun takeCommand(hearing: Hearing): Boolean {
         onMain { ActionService.instance?.showListening(); true }
         beep(ToneGenerator.TONE_PROP_BEEP)
         val heard = hearing.hearCommand(knownNames(apps, learnedNames(this).all().keys))
@@ -142,11 +144,32 @@ class ListenService : Service() {
             else { actions?.closePanel(); heard == null }
         }
         if (!done) beep(ToneGenerator.TONE_PROP_NACK)
+        else if (heard is Heard.Do && (heard.command == Command.ScrollDown || heard.command == Command.ScrollUp))
+            return scrollMode(hearing)
 
-        val actions = ActionService.instance ?: return
-        if (!actions.waitingForChoice) return
+        val actions = ActionService.instance ?: return false
+        if (!actions.waitingForChoice) return false
         val choice = hearing.hearChoice { actions.waitingForChoice }
         onMain { if (actions.waitingForChoice) actions.answer(choice ?: "none"); true }
+        return false
+    }
+
+    /** Works like a remote control until "stop", "heads up", or the microphone must stop. True means "heads up". */
+    private fun scrollMode(hearing: Hearing): Boolean {
+        onMain { ActionService.instance?.showScrollMode(); true }
+        while (true) {
+            val commands = hearing.hearRemote()
+            if (commands == null || Command.Stop in commands) {
+                onMain { ActionService.instance?.closePanel(); true }
+                return false
+            }
+            if (commands.isEmpty()) return true
+            for (command in commands) {
+                onMain { ActionService.instance?.perform(command, apps) ?: false }
+                Thread.sleep(GESTURE_TIME) // A new gesture would cut off the one before it.
+            }
+            onMain { ActionService.instance?.showScrollMode(); true }
+        }
     }
 
     /** The next 100 ms of sound, or null when the microphone must stop. */
@@ -267,6 +290,7 @@ class ListenService : Service() {
         private const val CHANNEL = "listening"
         private const val NOTIFICATION = 1
         private const val CHUNK = 1600
+        private const val GESTURE_TIME = 450L
         private const val HOTWORD_SOURCE = 1999 // The phone's own assistant waiting for its wake phrase. It shares the microphone.
 
         fun start(context: Context) { context.startForegroundService(Intent(context, ListenService::class.java)) }

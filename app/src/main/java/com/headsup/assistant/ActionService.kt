@@ -36,6 +36,7 @@ class ActionService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     fun showListening() = panel.showMessage("Listening…")
+    fun showScrollMode() = panel.showMessage("Scroll mode: say \"scroll down\", \"scroll up\", \"double tap\" or \"stop\"")
 
     /** Returns false if it could not be done. */
     fun perform(command: Command, apps: List<AppEntry>): Boolean {
@@ -47,6 +48,8 @@ class ActionService : AccessibilityService() {
             Command.Home -> performGlobalAction(GLOBAL_ACTION_HOME)
             Command.ScrollDown -> swipe(from = 0.7f, to = 0.3f)
             Command.ScrollUp -> swipe(from = 0.3f, to = 0.7f)
+            Command.DoubleTap -> doubleTap()
+            Command.Stop -> true
             is Command.Open -> open(command.heard, apps)
             Command.WrongApp -> correctLast(apps)
         }
@@ -105,14 +108,22 @@ class ActionService : AccessibilityService() {
         false // Some apps list an icon that other apps may not open.
     }
 
-    private fun swipe(from: Float, to: Float): Boolean {
-        val size = resources.displayMetrics
-        val path = Path().apply {
-            moveTo(size.widthPixels / 2f, size.heightPixels * from)
-            lineTo(size.widthPixels / 2f, size.heightPixels * to)
-        }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 300)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    private fun swipe(from: Float, to: Float) = touch(GestureDescription.StrokeDescription(
+        middle(from).apply { lineTo(resources.displayMetrics.widthPixels / 2f, resources.displayMetrics.heightPixels * to) }, 0, 300))
+
+    /** Two short taps, 100 ms apart, in the middle of the screen. */
+    private fun doubleTap() = touch(
+        GestureDescription.StrokeDescription(middle(0.5f), 0, 50),
+        GestureDescription.StrokeDescription(middle(0.5f), 150, 50),
+    )
+
+    private fun middle(height: Float) = Path().apply {
+        moveTo(resources.displayMetrics.widthPixels / 2f, resources.displayMetrics.heightPixels * height)
+    }
+
+    private fun touch(vararg strokes: GestureDescription.StrokeDescription): Boolean {
+        val gesture = GestureDescription.Builder().apply { strokes.forEach { addStroke(it) } }.build()
+        return dispatchGesture(gesture, null, null)
     }
 
     companion object {

@@ -59,6 +59,34 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         textIn(recognizer.finalResult).takeIf { it in CHOICES }
     }
 
+    /**
+     * Scroll mode: waits for the next commands, with no time limit and no "heads up" needed.
+     * An empty list means "heads up" was said. Null means the microphone had to stop.
+     */
+    fun hearRemote(): List<Command>? = recognizer(grammar(REMOTE_PHRASES + WAKE_PHRASE)).use { recognizer ->
+        val detector = SoundDetector()
+        var hearing = false
+        while (true) {
+            val sound = detector.accept(read() ?: return null)
+            val texts = mutableListOf<String>()
+            for (chunk in sound) {
+                if (recognizer.acceptWaveForm(chunk, chunk.size)) texts += textIn(recognizer.result)
+                else if (WAKE_PHRASE in JSONObject(recognizer.partialResult).optString("partial")) return emptyList()
+            }
+            if (sound.isEmpty() && hearing) texts += textIn(recognizer.finalResult)
+            hearing = sound.isNotEmpty()
+            val commands = texts.flatMap(::remoteCommands)
+            if (commands.isNotEmpty()) return commands
+        }
+        @Suppress("UNREACHABLE_CODE") null
+    }
+
+    /** Only complete remote phrases count, so talk that merely contains one is ignored. */
+    private fun remoteCommands(text: String): List<Command> {
+        val phrases = Regex(REMOTE_PHRASES.joinToString("|")).findAll(text).map { it.value }.toList()
+        return if (phrases.joinToString(" ") == text) phrases.mapNotNull(::parseCommand) else emptyList()
+    }
+
     private fun hearAnything(sound: List<ShortArray>, fromSample: Int): String = Recognizer(model, SAMPLE_RATE).use { recognizer ->
         val all = sound.fold(ShortArray(0)) { a, b -> a + b }
         val rest = all.copyOfRange(fromSample.coerceAtMost(all.size), all.size)

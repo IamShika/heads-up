@@ -16,6 +16,8 @@ class CommandTest {
         assertEquals(Command.ScrollDown, parseCommand("scroll down"))
         assertEquals(Command.ScrollUp, parseCommand("scroll up"))
         assertEquals(Command.WrongApp, parseCommand("wrong app"))
+        assertEquals(Command.DoubleTap, parseCommand("double tap"))
+        assertEquals(Command.Stop, parseCommand("stop"))
     }
 
     @Test fun `open keeps the app words`() = assertEquals(Command.Open("cap cut"), parseCommand("open cap cut"))

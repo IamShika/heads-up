@@ -13,7 +13,10 @@ sealed interface Heard {
 const val UNKNOWN_WORD = "[unk]"
 const val WAKE_PHRASE = "heads up"
 val FIXED_PHRASES = listOf("screenshot", "screen shot", "take a screenshot", "take screenshot", "go back", "go home",
-    "scroll down", "scroll up", "wrong app")
+    "scroll down", "scroll up", "double tap", "stop", "wrong app")
+
+/** What works in scroll mode without saying "heads up" again. */
+val REMOTE_PHRASES = listOf("scroll down", "scroll up", "double tap", "stop")
 
 /** TikTok can be heard as one word or as two, so every form is listened for. */
 fun spokenForms(label: String): Set<String> {

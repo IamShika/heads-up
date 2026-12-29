@@ -7,6 +7,8 @@ sealed interface Command {
     data object ScrollDown : Command
     data object ScrollUp : Command
     data object WrongApp : Command
+    data object DoubleTap : Command
+    data object Stop : Command
     data class Open(val heard: String) : Command
 }
 
@@ -18,6 +20,8 @@ fun parseCommand(text: String): Command? = when (val said = normalize(text)) {
     "scroll down" -> Command.ScrollDown
     "scroll up" -> Command.ScrollUp
     "wrong app" -> Command.WrongApp
+    "double tap" -> Command.DoubleTap
+    "stop" -> Command.Stop
     else -> when {
         said.matches(SCREENSHOT) -> Command.Screenshot
         said.startsWith("open ") -> Command.Open(said.removePrefix("open ").removePrefix("the "))

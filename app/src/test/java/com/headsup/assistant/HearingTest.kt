@@ -79,6 +79,23 @@ class HearingTest {
             assertNull(sound, hearing(sound, "silence").hearChoice { true })
     }
 
+    @Test fun `scroll mode hears commands without heads up, one after another`() {
+        val hearing = hearing("scroll_down", "silence", "scroll_up", "double_tap", "stop")
+        assertEquals(listOf(Command.ScrollDown), hearing.hearRemote())
+        assertEquals(listOf(Command.ScrollUp), hearing.hearRemote())
+        assertEquals(listOf(Command.DoubleTap), hearing.hearRemote())
+        assertEquals(listOf(Command.Stop), hearing.hearRemote())
+        assertNull("microphone stopped", hearing.hearRemote())
+    }
+
+    @Test fun `scroll mode does both when said twice in one breath`() =
+        assertEquals(listOf(Command.ScrollDown, Command.ScrollDown), hearing("scroll_twice").hearRemote())
+
+    @Test fun `scroll mode ignores other talk and gives way to heads up`() {
+        assertNull(hearing("talk", "nonsense", "go_home", "open_facebook", "silence").hearRemote())
+        assertEquals(emptyList<Command>(), hearing("talk", "wake").hearRemote())
+    }
+
     private companion object {
         val model by lazy { Model("src/main/assets/model-en-us") }
     }
