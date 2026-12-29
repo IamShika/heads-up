@@ -1,0 +1,54 @@
+# Heads Up
+
+A free, offline voice assistant for Android 10 and newer. Say "heads up", wait for the beep, then say a command.
+
+| Say | Result |
+|---|---|
+| screenshot | Takes a screenshot |
+| open [app name] | Opens the app, or shows the 3 closest names |
+| go back, go home | Same as the Back and Home buttons |
+| scroll down, scroll up | Swipes the screen |
+| wrong app | Shows the choices again after the wrong app opened |
+
+When the 3 choices show, say "one", "two", "three" or "none", or tap. The app remembers your pick.
+
+## Install
+
+1. Open the APK on your phone and allow installing from that source.
+2. Open Heads Up and press **Allow microphone and notifications**.
+3. Press **Open Accessibility settings**, find Heads Up and turn it on.
+   If the switch is grey, open **App settings** in Heads Up, tap the three dots, then **Allow restricted settings**.
+4. Go back to Heads Up and press **Start**.
+
+After the phone restarts, open Heads Up and press Start again. Android does not let an app turn on the microphone by itself.
+
+## Privacy
+
+- The app has no internet permission, so it cannot send anything.
+- Sound is never saved.
+- Accessibility access is used to take screenshots, press Back and Home, swipe, open apps and draw the choices. The app cannot read the screen.
+
+## Limits
+
+- It rests while the phone is locked, during calls, and while another app uses the microphone.
+- "Head up" in normal talk can wake it. Nothing happens without a command.
+- App names not written in English letters need **Other app** once.
+
+## Speech test results
+
+Measured with 5 computer-made voices, not real people, on 2026-12-29:
+
+- "Heads up": heard 5 of 5 times.
+- Fixed commands: 34 of 35 times.
+- 15 well-known app names: 74 of 75 times.
+- Shopee, Lazada and Roblox: not known to the speech model, so they need a pick.
+- Learned names said again at a different speed: about 88 of 100 times.
+
+## Build
+
+Needs JDK 17 or newer, Gradle 8.13 or newer and the Android SDK.
+
+    tools/get_model.sh
+    gradle testDebugUnitTest assembleDebug
+
+Speech recognition: [Vosk](https://alphacephei.com/vosk/), Apache 2.0.
