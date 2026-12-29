@@ -93,19 +93,29 @@ class HearingTest {
 
     @Test fun `scroll mode hears commands without heads up, one after another`() {
         val hearing = hearing("scroll_down", "silence", "scroll_up", "double_tap", "stop")
-        assertEquals(listOf(Command.ScrollDown), hearing.hearRemote())
-        assertEquals(listOf(Command.ScrollUp), hearing.hearRemote())
-        assertEquals(listOf(Command.DoubleTap), hearing.hearRemote())
-        assertEquals(listOf(Command.Stop), hearing.hearRemote())
-        assertNull("microphone stopped", hearing.hearRemote())
+        assertEquals(listOf(Command.ScrollDown), hearing.hearRemote(REMOTE_PHRASES))
+        assertEquals(listOf(Command.ScrollUp), hearing.hearRemote(REMOTE_PHRASES))
+        assertEquals(listOf(Command.DoubleTap), hearing.hearRemote(REMOTE_PHRASES))
+        assertEquals(listOf(Command.Stop), hearing.hearRemote(REMOTE_PHRASES))
+        assertNull("microphone stopped", hearing.hearRemote(REMOTE_PHRASES))
     }
 
+    @Test fun `cursor mode hears click and reports when talking starts, before the words are known`() {
+        val hearing = hearing("silence", "click", "silence")
+        var startedAt = -1
+        assertEquals(listOf(Command.Click), hearing.hearRemote(CURSOR_PHRASES, onSpeechStart = { startedAt = chunksRead }))
+        assertTrue("started at $startedAt, understood at $chunksRead", startedAt in 120..127 && chunksRead > startedAt)
+    }
+
+    @Test fun `cursor mode ends when the cursor is switched off`() =
+        assertNull(hearing("silence", "click").hearRemote(CURSOR_PHRASES, stillOn = { chunksRead < 10 }))
+
     @Test fun `scroll mode does both when said twice in one breath`() =
-        assertEquals(listOf(Command.ScrollDown, Command.ScrollDown), hearing("scroll_twice").hearRemote())
+        assertEquals(listOf(Command.ScrollDown, Command.ScrollDown), hearing("scroll_twice").hearRemote(REMOTE_PHRASES))
 
     @Test fun `scroll mode ignores other talk and gives way to heads up`() {
-        assertNull(hearing("talk", "nonsense", "go_home", "open_facebook", "silence").hearRemote())
-        assertEquals(emptyList<Command>(), hearing("talk", "wake").hearRemote())
+        assertNull(hearing("talk", "nonsense", "go_home", "open_facebook", "silence").hearRemote(REMOTE_PHRASES))
+        assertEquals(emptyList<Command>(), hearing("talk", "wake").hearRemote(REMOTE_PHRASES))
     }
 
     private companion object {

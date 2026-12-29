@@ -10,10 +10,11 @@ android {
         applicationId = "com.headsup.assistant"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5-test"
+        versionCode = 6
+        versionName = "0.6-test"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+    androidResources { noCompress += "task" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -26,6 +27,10 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 dependencies {
     implementation("com.alphacephei:vosk-android:0.3.75") { exclude(group = "net.java.dev.jna") }
     implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.google.mediapipe:tasks-vision:0.10.26.1") {
+        // Google's usage reporting. The small stand-in CCTDestination.kt keeps the library happy without it.
+        exclude(group = "com.google.android.datatransport", module = "transport-backend-cct")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
     // Lets the tests run the real speech model on a computer.

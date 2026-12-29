@@ -42,6 +42,12 @@ class GrammarTest {
         assertEquals(Heard.UnclearName(2.0), interpret(words("[unk] open cap [unk]"), names))
     }
 
+    @Test fun `pop works like open for known and unknown names`() {
+        assertEquals(Heard.Do(Command.Open("cap cut", floating = true)), interpret(words("pop cap cut"), names))
+        assertEquals(Heard.UnclearName(1.0, "pop"), interpret(words("pop [unk]"), names))
+        assertTrue(commandGrammar(names).contains("\"pop cap cut\""))
+    }
+
     @Test fun `words mixed from two phrases are not trusted as a name`() =
         assertEquals(Heard.UnclearName(1.0), interpret(words("open wrong cut"), names))
 

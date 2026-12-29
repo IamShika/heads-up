@@ -1,5 +1,6 @@
 package com.headsup.assistant
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.Notification
@@ -11,6 +12,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -18,6 +22,7 @@ import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -59,6 +64,10 @@ class ListenService : Service() {
         wakeWorker()
     }
     private val appEvents = receiver { appsChanged = true }
+    private val bankEvents = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> appsChanged = true }
+    private val bankChoices by lazy { BankChoices(this) }
+    private var banks = emptySet<String>()
+    private var realApps = emptySet<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,6 +83,7 @@ class ListenService : Service() {
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         })
+        bankChoices.file.registerOnSharedPreferenceChangeListener(bankEvents)
         audio.registerAudioRecordingCallback(recordings, main)
         checkRecordings(audio.activeRecordingConfigurations)
         checkLock()
@@ -84,13 +94,26 @@ class ListenService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_ACCESS_OFF) {
+            ActionService.instance?.disableSelf()
+            return START_NOT_STICKY
+        }
         if (worker == null) status = "Getting ready. The first time takes a little longer."
-        startForeground(NOTIFICATION, notification(status.orEmpty()))
+        goForeground()
         if (worker == null) {
             worker = thread(name = "listening") { work() }
         }
         // Android does not let a microphone service restart by itself, so the user presses Start again.
         return START_NOT_STICKY
+    }
+
+    /** Android wants to know about the camera before the cursor can use it, and refuses if it is not allowed yet. */
+    private fun goForeground() {
+        val notification = notification(status.orEmpty())
+        if (Build.VERSION.SDK_INT < 30) return startForeground(NOTIFICATION, notification)
+        val camera = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+            if (camera) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
     }
 
     override fun onDestroy() {
@@ -101,8 +124,9 @@ class ListenService : Service() {
         }
         unregisterReceiver(screenEvents)
         unregisterReceiver(appEvents)
+        bankChoices.file.unregisterOnSharedPreferenceChangeListener(bankEvents)
         audio.unregisterAudioRecordingCallback(recordings)
-        ActionService.instance?.closePanel()
+        ActionService.instance?.run { stopCursor(); closePanel() }
         super.onDestroy()
     }
 
@@ -116,14 +140,11 @@ class ListenService : Service() {
         model.use {
             val hearing = Hearing(it, ::nextChunk)
             while (!stopping) {
-                refreshApps()
                 if (!micAllowed()) {
                     releaseMic()
                     sleepUntilChange()
                 } else if (hearing.waitForWake()) {
-                    do {
-                        refreshApps() // An app may have been installed while waiting.
-                    } while (takeCommand(hearing))
+                    while (takeCommand(hearing)) Unit
                 }
             }
             releaseMic()
@@ -134,6 +155,9 @@ class ListenService : Service() {
         if (!appsChanged) return
         appsChanged = false
         apps = installedApps(this)
+        val choices = bankChoices.all()
+        banks = apps.filter { isBank(it, choices) }.map { it.packageName }.toSet()
+        realApps = realApps(this, apps)
     }
 
     /** Returns true if "heads up" was said again, so another command follows. */
@@ -158,21 +182,41 @@ class ListenService : Service() {
             else -> "\"${hearing.lastWords}\", but it could not be done"
         }
         if (!done) beep(ToneGenerator.TONE_PROP_NACK)
-        else if (heard is Heard.Do && (heard.command == Command.ScrollDown || heard.command == Command.ScrollUp))
-            return scrollMode(hearing)
 
         val actions = ActionService.instance ?: return false
-        if (!actions.waitingForChoice) return false
-        val choice = hearing.hearChoice { actions.waitingForChoice }
-        onMain { if (actions.waitingForChoice) actions.answer(choice ?: "none"); true }
-        return false
+        if (actions.waitingForChoice) {
+            val choice = hearing.hearChoice { actions.waitingForChoice }
+            onMain { if (actions.waitingForChoice) actions.answer(choice ?: "none"); true }
+        }
+        return when {
+            actions.cursorOn -> cursorMode(hearing)
+            done && heard is Heard.Do && (heard.command == Command.ScrollDown || heard.command == Command.ScrollUp) -> scrollMode(hearing)
+            else -> false
+        }
+    }
+
+    /** Runs until "exit", or until the cursor or the microphone must stop. True means "heads up": the cursor stays on. */
+    private fun cursorMode(hearing: Hearing): Boolean {
+        while (true) {
+            val commands = hearing.hearRemote(CURSOR_PHRASES, stillOn = { ActionService.instance?.cursorOn == true },
+                onSpeechStart = { ActionService.instance?.markAim() })
+            if (commands?.isEmpty() == true) return true
+            for (command in commands.orEmpty()) {
+                onMain { ActionService.instance?.perform(command, apps) ?: false }
+                Thread.sleep(GESTURE_TIME)
+            }
+            if (commands == null || Command.Exit in commands || Command.Stop in commands) {
+                onMain { ActionService.instance?.stopCursor(); true }
+                return false
+            }
+        }
     }
 
     /** Works like a remote control until "stop", "heads up", or the microphone must stop. True means "heads up". */
     private fun scrollMode(hearing: Hearing): Boolean {
         onMain { ActionService.instance?.showScrollMode(); true }
         while (true) {
-            val commands = hearing.hearRemote()
+            val commands = hearing.hearRemote(REMOTE_PHRASES)
             if (commands?.isEmpty() == true) return true
             for (command in commands.orEmpty()) {
                 onMain { ActionService.instance?.perform(command, apps) ?: false }
@@ -199,14 +243,18 @@ class ListenService : Service() {
     }
 
     private fun micAllowed(): Boolean {
+        refreshApps()
+        ActionService.instance?.realApps = realApps
         val gate = gate(MicState(
             screenOn = unlocked,
             inCall = audio.mode != AudioManager.MODE_NORMAL,
             otherAppRecording = otherAppRecording,
+            bankOpen = ActionService.instance?.openApp in banks,
         ))
         showStatus(when {
             ActionService.instance == null -> "Accessibility access is off. Tap to fix."
             gate == Gate.PAUSED_OTHER_APP -> "Paused: another app is using the microphone"
+            gate == Gate.PAUSED_BANK -> PAUSED_BANK
             gate == Gate.OFF_SCREEN -> "Resting while the phone is locked"
             else -> READY
         })
@@ -299,8 +347,13 @@ class ListenService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .apply { if (status == PAUSED_BANK) addAction(Notification.Action.Builder(null, "Turn off access", accessOff()).build()) }
             .build()
     }
+
+    /** Some banks refuse to work while any app has Accessibility access. Only the user can turn it on again. */
+    private fun accessOff() = PendingIntent.getService(this, 1, Intent(this, ListenService::class.java).setAction(ACTION_ACCESS_OFF),
+        PendingIntent.FLAG_IMMUTABLE)
 
     private fun receiver(action: () -> Unit) = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = action()
@@ -314,7 +367,9 @@ class ListenService : Service() {
         @Volatile var lastCommand: String? = null
             private set
         const val READY = "Say \"heads up\", then a command"
+        private const val PAUSED_BANK = "Paused: a bank app is open"
         private const val ACTION_STOP = "stop"
+        private const val ACTION_ACCESS_OFF = "access_off"
         private const val CHANNEL = "listening"
         private const val NOTIFICATION = 1
         private const val CHUNK = 1600

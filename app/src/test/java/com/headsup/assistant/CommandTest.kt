@@ -2,6 +2,7 @@ package com.headsup.assistant
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CommandTest {
@@ -51,6 +52,25 @@ class CommandTest {
         assertEquals("5 minutes", timerText(300))
         assertEquals("1 hour 30 minutes", timerText(5400))
         assertEquals("1 minute 1 second", timerText(61))
+    }
+
+    @Test fun `lock, stop timer and cursor`() {
+        for (said in listOf("lock", "lock screen", "lock the screen")) assertEquals(said, Command.Lock, parseCommand(said))
+        for (said in listOf("timer stop", "stop timer", "stop the timer")) assertEquals(said, Command.StopTimer, parseCommand(said))
+        assertEquals(Command.Cursor, parseCommand("cursor"))
+    }
+
+    @Test fun `pop opens an app in a floating window`() {
+        assertEquals(Command.Open("cap cut", floating = true), parseCommand("pop cap cut"))
+        assertNull(parseCommand("pop"))
+    }
+
+    @Test fun `every cursor phrase is a command, and up and down scroll`() {
+        for (phrase in CURSOR_PHRASES) assertTrue(phrase, parseCommand(phrase) != null)
+        assertEquals(Command.ScrollUp, parseCommand("up"))
+        assertEquals(Command.ScrollDown, parseCommand("down"))
+        assertEquals(Command.Click, parseCommand("click"))
+        assertEquals(Command.Exit, parseCommand("exit"))
     }
 
     @Test fun `open keeps the app words`() = assertEquals(Command.Open("cap cut"), parseCommand("open cap cut"))

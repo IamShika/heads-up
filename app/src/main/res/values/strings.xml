@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Heads Up</string>
-    <string name="accessibility_description">Lets Heads Up take screenshots, go back, go home, scroll, double tap, open apps and show its choices when you ask by voice. It cannot read your screen.</string>
+    <string name="accessibility_description">Lets Heads Up take screenshots, go back, go home, lock, scroll, tap, open apps and show its cursor and choices when you ask by voice. It sees which app is open, so it can pause in bank apps, but it cannot read your screen.</string>
 </resources>

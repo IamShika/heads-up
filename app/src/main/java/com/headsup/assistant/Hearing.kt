@@ -48,8 +48,8 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         }
         if (heard !is Heard.UnclearName) return heard
         val name = hearAnything(sound, (heard.fromSeconds * SAMPLE_RATE).toInt())
-        lastWords = "open $name"
-        return parseCommand("open $name")?.let { Heard.Do(it) } ?: Heard.Unknown
+        lastWords = "${heard.opener} $name"
+        return parseCommand(lastWords)?.let { Heard.Do(it) } ?: Heard.Unknown
     }
 
     /**
@@ -66,14 +66,18 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
     }
 
     /**
-     * Scroll mode: waits for the next commands, with no time limit and no "heads up" needed.
-     * An empty list means "heads up" was said. Null means the microphone had to stop.
+     * Scroll and cursor mode: waits for the next commands, with no time limit and no "heads up" needed.
+     * An empty list means "heads up" was said. Null means the microphone or the mode itself had to stop.
+     * [onSpeechStart] runs when somebody starts to talk, about a second before the words are understood.
      */
-    fun hearRemote(): List<Command>? = recognizer(grammar(REMOTE_PHRASES + WAKE_PHRASE)).use { recognizer ->
+    fun hearRemote(phrases: List<String>, stillOn: () -> Boolean = { true }, onSpeechStart: () -> Unit = {}): List<Command>? =
+        recognizer(grammar(phrases + WAKE_PHRASE)).use { recognizer ->
         val detector = SoundDetector()
         var hearing = false
         while (true) {
+            if (!stillOn()) return null
             val sound = detector.accept(read() ?: return null)
+            if (sound.isNotEmpty() && !hearing) onSpeechStart()
             val texts = mutableListOf<String>()
             for (chunk in sound) {
                 if (recognizer.acceptWaveForm(chunk, chunk.size)) texts += textIn(recognizer.result)
@@ -81,15 +85,15 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
             }
             if (sound.isEmpty() && hearing) texts += textIn(recognizer.finalResult)
             hearing = sound.isNotEmpty()
-            val commands = texts.flatMap(::remoteCommands)
+            val commands = texts.flatMap { remoteCommands(it, phrases) }
             if (commands.isNotEmpty()) return commands
         }
         @Suppress("UNREACHABLE_CODE") null
     }
 
     /** Only complete remote phrases count, so talk that merely contains one is ignored. */
-    private fun remoteCommands(text: String): List<Command> {
-        val phrases = Regex(REMOTE_PHRASES.joinToString("|")).findAll(text).map { it.value }.toList()
+    private fun remoteCommands(text: String, allowed: List<String>): List<Command> {
+        val phrases = Regex(allowed.joinToString("|")).findAll(text).map { it.value }.toList()
         return if (phrases.joinToString(" ") == text) phrases.mapNotNull(::parseCommand) else emptyList()
     }
 

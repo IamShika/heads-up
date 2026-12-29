@@ -1,5 +1,6 @@
 package com.headsup.assistant
 
+import android.Manifest.permission.CAMERA
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.Activity
@@ -50,11 +51,14 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    private fun state() = listOf(micGranted(), ActionService.instance != null, ListenService.status, ListenService.lastCommand)
+    private fun state() = listOf(micGranted(), cameraGranted(), ActionService.instance != null, ListenService.status, ListenService.lastCommand)
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         // After two refusals Android stops asking, so the only way left is the app's settings page.
-        if (permissions.isNotEmpty() && !micGranted() && !shouldShowRequestPermissionRationale(RECORD_AUDIO)) openAppSettings()
+        val wanted = if (code == ASK_CAMERA) CAMERA else RECORD_AUDIO
+        if (permissions.isNotEmpty() && !granted(wanted) && !shouldShowRequestPermissionRationale(wanted)) openAppSettings()
+        // A running service must tell Android again that it may now use the camera.
+        if (code == ASK_CAMERA && cameraGranted() && ListenService.status != null) ListenService.start(this)
         draw()
     }
 
@@ -68,13 +72,15 @@ class MainActivity : Activity() {
             add(ui.primaryButton("Allow microphone and notifications") { askPermissions() })
         }
         if (!actionsOn) drawStep("Turn on Accessibility access",
-            "Lets the app take screenshots, go back, go home, scroll, tap and open apps for you. It cannot read your screen.\n\n" +
+            "Lets the app take screenshots, go back, go home, scroll, tap, lock and open apps for you. It sees which app is open, so it can pause in bank apps, but it cannot read your screen.\n\n" +
                 "If the switch is grey, tap it once and close the message. Then open App settings, tap the three dots, " +
                 "and choose \"Allow restricted settings\". Then come back and turn the switch on.") {
             add(ui.primaryButton("Open Accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
             add(ui.textButton("App settings") { openAppSettings() }, above = 4)
         }
         drawCommands()
+        drawCursor()
+        drawBanks()
         drawLearnedNames()
     }
 
@@ -123,6 +129,22 @@ class MainActivity : Activity() {
             "It ends with \"stop\" or \"heads up\"."), above = 12)
     }
 
+    private fun drawCursor() {
+        page.add(ui.title("Head cursor"), above = 32)
+        page.add(ui.body("Say \"heads up\", then \"cursor\". Point your nose at the dots once, then move the cursor with your head. " +
+            "The camera is on only while the cursor is on, and no picture is saved."), above = 4)
+        if (cameraGranted()) page.add(ui.small("While it is on, say: click, double tap, up, down, go back, go home, reset, calibrate or exit."), above = 8)
+        else page.add(ui.primaryButton("Allow camera") { requestPermissions(arrayOf(CAMERA), ASK_CAMERA) }, above = 16)
+    }
+
+    private fun drawBanks() {
+        page.add(ui.title("Bank apps"), above = 32)
+        page.add(ui.body("Heads Up pauses inside bank apps and starts again when you leave. " +
+            "Some banks still refuse to work while Accessibility access is on. Then press \"Turn off access\" in the notification, " +
+            "and turn it on again here afterwards."), above = 4)
+        page.add(ui.textButton("Choose bank apps") { startActivity(Intent(this, BankActivity::class.java)) }, above = 4)
+    }
+
     private fun drawLearnedNames() {
         page.add(ui.title("Learned names"), above = 32)
         val learned = learnedNames(this)
@@ -133,10 +155,12 @@ class MainActivity : Activity() {
             }, above = 4)
     }
 
-    private fun micGranted() = checkSelfPermission(RECORD_AUDIO) == PERMISSION_GRANTED
+    private fun granted(permission: String) = checkSelfPermission(permission) == PERMISSION_GRANTED
+    private fun micGranted() = granted(RECORD_AUDIO)
+    private fun cameraGranted() = granted(CAMERA)
 
     private fun askPermissions() = requestPermissions(
-        if (Build.VERSION.SDK_INT >= 33) arrayOf(RECORD_AUDIO, POST_NOTIFICATIONS) else arrayOf(RECORD_AUDIO), 0)
+        if (Build.VERSION.SDK_INT >= 33) arrayOf(RECORD_AUDIO, POST_NOTIFICATIONS) else arrayOf(RECORD_AUDIO), ASK_MIC)
 
     private fun openAppSettings() =
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -148,14 +172,20 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        const val ASK_MIC = 0
+        const val ASK_CAMERA = 1
         val COMMANDS = listOf(
             "open [app name]" to "Opens the app",
+            "pop [app name]" to "In a floating window",
             "wrong app" to "Lets you pick again",
             "screenshot" to "Saves the screen",
             "scroll down" to "Swipes, then waits for more",
             "scroll up" to "Swipes, then waits for more",
             "double tap" to "Taps the middle twice",
             "set timer for five minutes" to "Hours and seconds work too",
+            "timer stop" to "Silences it, or opens the clock",
+            "cursor" to "Move with your head",
+            "lock" to "Locks the screen",
             "go back" to "Or just \"back\"",
             "go home" to "Or just \"home\"",
         )
