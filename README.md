@@ -3,6 +3,7 @@
 [![Download the latest version](https://img.shields.io/github/v/release/IamShika/heads-up?include_prereleases&label=LATEST&style=for-the-badge&color=FF9500&logo=android&logoColor=white)](https://github.com/IamShika/heads-up/releases)
 [![Download the stable version](https://img.shields.io/github/v/release/IamShika/heads-up?label=STABLE&style=for-the-badge&color=34C759&logo=android&logoColor=white)](https://github.com/IamShika/heads-up/releases/latest/download/HeadsUp.apk)
 
+
 **STABLE** downloads the app directly. **LATEST** opens the list of all versions, newest first, including test versions.
 
 A free, offline voice assistant for Android 10 and newer. Say "heads up", wait for the orange dot and the beep (or a buzz when the phone is silent), then say a command.
