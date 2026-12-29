@@ -29,9 +29,9 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         private set
 
     /** Listens for one command. Returns null if the microphone had to stop. */
-    fun hearCommand(names: Set<String>): Heard? {
+    fun hearCommand(book: Phrasebook, names: Set<String>): Heard? {
         val sound = mutableListOf<ShortArray>()
-        val heard = recognizer(commandGrammar(names)).use { recognizer ->
+        val heard = recognizer(book.commandGrammar(names)).use { recognizer ->
             var words = emptyList<Word>()
             while (words.all { it.text == UNKNOWN_WORD }) {
                 val chunk = read() ?: return null
@@ -44,12 +44,12 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
                 }
             }
             lastWords = words.joinToString(" ") { it.text }.replace(UNKNOWN_WORD, "…")
-            interpret(words, names)
+            book.interpret(words, names)
         }
         if (heard !is Heard.UnclearName) return heard
         val name = hearAnything(sound, (heard.fromSeconds * SAMPLE_RATE).toInt())
         lastWords = "${heard.opener} $name"
-        return parseCommand(lastWords)?.let { Heard.Do(it) } ?: Heard.Unknown
+        return book.parse(lastWords)?.let { Heard.Do(it) } ?: Heard.Unknown
     }
 
     /**
@@ -69,8 +69,8 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
      * Scroll and cursor mode: waits for the next commands, with no time limit and no "heads up" needed.
      * An empty list means "heads up" was said. Null means the microphone or the mode itself had to stop.
      */
-    fun hearRemote(phrases: List<String>, stillOn: () -> Boolean = { true }): List<Command>? =
-        recognizer(grammar(phrases + WAKE_PHRASE)).use { recognizer ->
+    fun hearRemote(book: Phrasebook, mode: Mode, stillOn: () -> Boolean = { true }): List<Command>? =
+        recognizer(grammar(book.phrases(mode) + WAKE_PHRASE)).use { recognizer ->
         val detector = SoundDetector()
         var hearing = false
         while (true) {
@@ -83,16 +83,27 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
             }
             if (sound.isEmpty() && hearing) texts += textIn(recognizer.finalResult)
             hearing = sound.isNotEmpty()
-            val commands = texts.flatMap { remoteCommands(it, phrases) }
+            val commands = texts.flatMap { remoteCommands(it, book, mode) }
             if (commands.isNotEmpty()) return commands
         }
         @Suppress("UNREACHABLE_CODE") null
     }
 
     /** Only complete remote phrases count, so talk that merely contains one is ignored. */
-    private fun remoteCommands(text: String, allowed: List<String>): List<Command> {
-        val phrases = Regex(allowed.joinToString("|")).findAll(text).map { it.value }.toList()
-        return if (phrases.joinToString(" ") == text) phrases.mapNotNull(::parseCommand) else emptyList()
+    private fun remoteCommands(text: String, book: Phrasebook, mode: Mode): List<Command> {
+        // Longer ones first, or "stop" would hide "stop now".
+        val phrases = Regex(book.phrases(mode).sortedByDescending { it.length }.joinToString("|", "\\b(", ")\\b")).findAll(text).map { it.value }.toList()
+        return if (phrases.joinToString(" ") == text) phrases.mapNotNull { book.parse(it, mode) } else emptyList()
+    }
+
+    /** Writes down what is said, with every word allowed. Null if nothing was heard, or the microphone had to stop. */
+    fun hearPhrase(): String? = Recognizer(model, SAMPLE_RATE).use { recognizer ->
+        repeat(COMMAND_WINDOW + CHUNKS_TO_FINISH) { i ->
+            val chunk = read() ?: return null
+            if (recognizer.acceptWaveForm(chunk, chunk.size)) textIn(recognizer.result).ifBlank { null }?.let { return it }
+            else if (i >= COMMAND_WINDOW && recognizer.nothingYet()) return null
+        }
+        textIn(recognizer.finalResult).ifBlank { null }
     }
 
     private fun hearAnything(sound: List<ShortArray>, fromSample: Int): String = Recognizer(model, SAMPLE_RATE).use { recognizer ->
@@ -120,6 +131,7 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         const val SAMPLE_RATE = 16000f
         private const val COMMAND_WINDOW = 50 // chunks of 100 ms: 5 seconds to start speaking
         private const val MAX_COMMAND = 100
+        private const val CHUNKS_TO_FINISH = 30
         private const val CHOICE_WINDOW = 100
         private val CHOICES = listOf("one", "two", "three", "none")
     }

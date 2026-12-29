@@ -1,6 +1,5 @@
 package com.headsup.assistant
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -57,6 +56,8 @@ class SkyView(context: Context) : View(context) {
     private val clouds by lazy { clouds(context.getColor(R.color.cloud), context.getColor(R.color.cloud_warm)) }
     private val place = RectF()
     private val flight = Flight()
+    private val moving = moves(context)
+    private val plain = simpleLook(context)
     private var horizon: Paint? = null
     private var drawnAt = 0L
     private var y = 0
@@ -81,8 +82,8 @@ class SkyView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (plain) return
         val now = SystemClock.uptimeMillis()
-        val moving = ValueAnimator.areAnimatorsEnabled()
         if (moving) flight.step(y.toFloat(), ((now - drawnAt) / 1000f).coerceIn(0f, 0.1f))
         drawnAt = now
         drawClouds(canvas)

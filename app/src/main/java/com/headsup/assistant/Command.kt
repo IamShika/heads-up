@@ -1,5 +1,6 @@
 package com.headsup.assistant
 
+/** One thing the phone can do. */
 sealed interface Command {
     data object Screenshot : Command
     data object Back : Command
@@ -14,6 +15,9 @@ sealed interface Command {
     data object Lock : Command
     data object StopTimer : Command
     data object Cursor : Command
+    /** Null means: change it to the other. */
+    data class Switch(val what: Switchable, val on: Boolean?) : Command
+    data class Mute(val on: Boolean) : Command
 
     // These work while the head cursor is on.
     data object Click : Command
@@ -22,37 +26,27 @@ sealed interface Command {
     data object Faster : Command
     data object Calibrate : Command
     data object Exit : Command
+
+    // These are for the user's own commands.
+    /** One of Android's own actions, by its number. */
+    data class Global(val action: Int) : Command
+    data class MediaKey(val key: Int) : Command
+    data class Volume(val stream: Int, val up: Boolean) : Command
+    data object MuteMedia : Command
+    data class Brightness(val change: Change) : Command
+    data object Assistant : Command
+    data object PreviousApp : Command
+    data class Launch(val component: String, val floating: Boolean) : Command
+    /** A place on the screen, from 0 to 1. */
+    data class Touch(val x: Float, val y: Float, val hold: Boolean) : Command
+    data object Wait : Command
+    /** Several, one after another. */
+    data class Run(val steps: List<Command>) : Command
 }
 
-fun normalize(text: String): String = text.trim().lowercase().replace(Regex("\\s+"), " ")
-
-fun parseCommand(text: String): Command? = when (val said = normalize(text)) {
-    "go back", "back" -> Command.Back
-    "go home", "home" -> Command.Home
-    "scroll down", "down" -> Command.ScrollDown
-    "scroll up", "up" -> Command.ScrollUp
-    "wrong app" -> Command.WrongApp
-    "double tap" -> Command.DoubleTap
-    "stop" -> Command.Stop
-    "lock", "lock screen", "lock the screen" -> Command.Lock
-    "timer stop", "stop timer", "stop the timer" -> Command.StopTimer
-    "cursor" -> Command.Cursor
-    "click" -> Command.Click
-    "reset" -> Command.Reset
-    "slower" -> Command.Slower
-    "faster" -> Command.Faster
-    "calibrate" -> Command.Calibrate
-    "exit" -> Command.Exit
-    else -> when {
-        said.matches(SCREENSHOT) -> Command.Screenshot
-        said.contains(TIMER) -> timerSeconds(said.replace(TIMER, ""))?.let { Command.Timer(it) }
-        OPENERS.any { said.startsWith("$it ") } ->
-            Command.Open(said.substringAfter(' ').removePrefix("the "), floating = said.startsWith("pop "))
-        else -> null
-    }
+enum class Switchable(val title: String) {
+    WIFI("Wi-Fi"), BLUETOOTH("Bluetooth"), FLASH("Flashlight"), DO_NOT_DISTURB("Do Not Disturb"),
+    AUTO_ROTATE("Auto-rotate"), AUTO_BRIGHTNESS("Auto brightness")
 }
 
-/** Words that come before an app name: "open" uses the whole screen, "pop" a floating window. */
-val OPENERS = listOf("open", "pop")
-private val TIMER = Regex("^set (a )?timer for ")
-private val SCREENSHOT = Regex("(take )?(a )?screen ?shot")
+enum class Change { UP, DOWN, MOST }

@@ -13,6 +13,8 @@ A free, offline voice assistant for Android 10 and newer. Say "heads up", wait f
 | screenshot | Takes a screenshot |
 | open [app name] | Opens the app, or shows the 3 closest names |
 | pop [app name] | Opens the app in a floating window, on phones that have them |
+| wifi, bluetooth, flash | Switches it. Add "on" or "off" to choose |
+| mute, unmute | Silences ringing, notifications and media, and brings the old volumes back. Alarms still ring |
 | timer stop | Silences a ringing timer. For a running one, opens the clock's timer page |
 | lock | Locks the screen |
 | cursor | Starts the head cursor |
@@ -26,6 +28,26 @@ Each choice shows its icon and package name. Say "one", "two", "three" or "none"
 
 In scroll mode you do not need "heads up". Keep saying "scroll down", "scroll up" or "double tap".
 Say "stop" to end it, or "heads up" for another command. It also ends when the phone locks or another app needs the microphone.
+
+## Your own commands
+
+Press **Add or change commands** in the app.
+
+- **Change a command:** give any built-in command another name and other words.
+- **Add your own:** choose the words and one or more actions, which run one after another. Actions are for example: open an app,
+  tap a place on the screen, play or pause, volume, brightness, Do Not Disturb, notifications, recent apps, or wait one second.
+- **Say it:** speak the words, and the app writes down what it hears. This helps with names and accents.
+
+The speech model knows about 150,000 English words. The app tells you if it cannot hear a word.
+Some actions need one more permission. Android asks for it on its own page.
+Answering and ending calls is not possible, because the app does not listen during calls.
+
+**Wi-Fi and Bluetooth:** Android does not let apps switch these. Heads Up opens the settings page, presses the switch and goes back.
+If it does not find the switch, the page stays open for you.
+
+## Simple look
+
+At the bottom of the first page, **Simple look** makes everything flat and still, to save battery.
 
 ## Head cursor
 
@@ -60,6 +82,7 @@ After the phone restarts, open Heads Up and press Start again. Android does not 
 - The app has no internet permission, so it cannot send anything.
 - Sound is never saved.
 - Accessibility access is used to take screenshots, press Back and Home, swipe, tap, open apps and draw the choices. It sees which app is open, to turn itself off for bank apps.
+- For "wifi" and "bluetooth", it looks for the switch on the settings page it has just opened, and presses it.
 - While the head cursor is on, it looks for buttons on the screen so the cursor can snap to them. It uses only where they are, not what they say, and keeps nothing.
 
 ## Limits

@@ -10,12 +10,15 @@ android {
         applicationId = "com.headsup.assistant"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0-b"
+        versionCode = 11
+        versionName = "1.1-b"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     androidResources { noCompress += "task" }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.isReturnDefaultValues = true // Lets plain tests write to the log.
+    }
     buildTypes {
         release {
             // Signed with the key in ~/.android/debug.keystore. An update installs only if that file is the same, so keep a copy.

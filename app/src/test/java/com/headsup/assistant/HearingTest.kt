@@ -11,6 +11,7 @@ import org.vosk.Model
 
 /** Runs the real speech model on short computer-made recordings. Needs tools/get_model.sh first. */
 class HearingTest {
+    private val book = Phrasebook()
     private var chunksRead = 0
     private val apps = listOf("Facebook", "Roblox", "Camera").map { AppEntry(it, it) }
     private val names = knownNames(apps, emptySet())
@@ -40,43 +41,61 @@ class HearingTest {
     @Test fun `hears a command right after waking`() {
         val hearing = hearing("wake", "go_home")
         assertTrue(hearing.waitForWake())
-        assertEquals(Heard.Do(Command.Home), hearing.hearCommand(names))
+        assertEquals(Heard.Do(Command.Home), hearing.hearCommand(book, names))
     }
 
     @Test fun `hears go back and timers`() {
-        assertEquals(Heard.Do(Command.Back), hearing("go_back").hearCommand(names))
-        assertEquals(Heard.Do(Command.Timer(300)), hearing("timer_five").hearCommand(names))
-        assertEquals(Heard.Do(Command.Timer(5400)), hearing("timer_long").hearCommand(names))
+        assertEquals(Heard.Do(Command.Back), hearing("go_back").hearCommand(book, names))
+        assertEquals(Heard.Do(Command.Timer(300)), hearing("timer_five").hearCommand(book, names))
+        assertEquals(Heard.Do(Command.Timer(5400)), hearing("timer_long").hearCommand(book, names))
+    }
+
+    @Test fun `hears the switches, mute and unmute`() {
+        assertEquals(Heard.Do(Command.Switch(Switchable.WIFI, false)), hearing("wifi_off").hearCommand(book, names))
+        assertEquals(Heard.Do(Command.Switch(Switchable.BLUETOOTH, null)), hearing("bluetooth").hearCommand(book, names))
+        assertEquals(Heard.Do(Command.Switch(Switchable.FLASH, true)), hearing("flash_on").hearCommand(book, names))
+        assertEquals(Heard.Do(Command.Mute(true)), hearing("mute").hearCommand(book, names))
+        val last = hearing("unmute")
+        assertEquals(last.lastWords, Heard.Do(Command.Mute(false)), last.hearCommand(book, names))
+    }
+
+    @Test fun `writes down an own phrase and hears it from then on`() {
+        val phrase = hearing("music_time").hearPhrase()!!
+        assertEquals("music time", phrase)
+        val mine = Command.Run(listOf(Command.Home))
+        val own = Phrasebook(listOf(Spoken("my1", "Music", listOf(phrase), mine)) + BUILT_IN)
+        assertEquals(Heard.Do(mine), hearing("music_time").hearCommand(own, names))
+        assertNull("silence is not a phrase", hearing("silence").hearPhrase())
     }
 
     @Test fun `remembers the words it heard, to show them in the app`() {
         val hearing = hearing("go_back")
-        hearing.hearCommand(names)
+        hearing.hearCommand(book, names)
         assertEquals("go back", hearing.lastWords)
     }
 
     @Test fun `hears a known app name`() =
-        assertEquals(Heard.Do(Command.Open("facebook")), hearing("open_facebook").hearCommand(names))
+        assertEquals(Heard.Do(Command.Open("facebook")), hearing("open_facebook").hearCommand(book, names))
 
     @Test fun `hears something for a strange app name`() {
-        val heard = hearing("open_roblox").hearCommand(names)
+        val heard = hearing("open_roblox").hearCommand(book, names)
         assertTrue("$heard", heard is Heard.Do && heard.command is Command.Open)
     }
 
     @Test fun `a learned name is heard straight away`() {
-        val open = (hearing("open_roblox").hearCommand(names) as Heard.Do).command as Command.Open
-        val again = hearing("open_roblox").hearCommand(knownNames(apps, setOf(open.heard)))
+        val open = (hearing("open_roblox").hearCommand(book, names) as Heard.Do).command as Command.Open
+        val again = hearing("open_roblox").hearCommand(book, knownNames(apps, setOf(open.heard)))
         assertEquals(Heard.Do(open), again)
     }
 
     @Test fun `gives up after five seconds of silence`() {
-        assertEquals(Heard.Unknown, hearing("silence").hearCommand(names))
+        assertEquals(Heard.Unknown, hearing("silence").hearCommand(book, names))
         assertEquals(50, chunksRead)
     }
 
-    @Test fun `nonsense is not a command`() = assertEquals(Heard.Unknown, hearing("nonsense", "silence").hearCommand(names))
+    @Test fun `nonsense is not a command`() = assertEquals(Heard.Unknown, hearing("nonsense", "silence").hearCommand(book, names))
 
-    @Test fun `stops at once when the microphone is taken`() = assertNull(hearing().hearCommand(names))
+    @Test fun `stops at once when the microphone is taken`() = assertNull(hearing().hearCommand(book, names))
 
     @Test fun `hears a choice, gives up after ten seconds, and stops when the panel closes`() {
         assertEquals("two", hearing("two").hearChoice { true })
@@ -93,25 +112,25 @@ class HearingTest {
 
     @Test fun `scroll mode hears commands without heads up, one after another`() {
         val hearing = hearing("scroll_down", "silence", "scroll_up", "double_tap", "stop")
-        assertEquals(listOf(Command.ScrollDown), hearing.hearRemote(REMOTE_PHRASES))
-        assertEquals(listOf(Command.ScrollUp), hearing.hearRemote(REMOTE_PHRASES))
-        assertEquals(listOf(Command.DoubleTap), hearing.hearRemote(REMOTE_PHRASES))
-        assertEquals(listOf(Command.Stop), hearing.hearRemote(REMOTE_PHRASES))
-        assertNull("microphone stopped", hearing.hearRemote(REMOTE_PHRASES))
+        assertEquals(listOf(Command.ScrollDown), hearing.hearRemote(book, Mode.SCROLL))
+        assertEquals(listOf(Command.ScrollUp), hearing.hearRemote(book, Mode.SCROLL))
+        assertEquals(listOf(Command.DoubleTap), hearing.hearRemote(book, Mode.SCROLL))
+        assertEquals(listOf(Command.Stop), hearing.hearRemote(book, Mode.SCROLL))
+        assertNull("microphone stopped", hearing.hearRemote(book, Mode.SCROLL))
     }
 
     @Test fun `cursor mode hears click`() =
-        assertEquals(listOf(Command.Click), hearing("silence", "click", "silence").hearRemote(CURSOR_PHRASES))
+        assertEquals(listOf(Command.Click), hearing("silence", "click", "silence").hearRemote(book, Mode.CURSOR))
 
     @Test fun `cursor mode ends when the cursor is switched off`() =
-        assertNull(hearing("silence", "click").hearRemote(CURSOR_PHRASES, stillOn = { chunksRead < 10 }))
+        assertNull(hearing("silence", "click").hearRemote(book, Mode.CURSOR, stillOn = { chunksRead < 10 }))
 
     @Test fun `scroll mode does both when said twice in one breath`() =
-        assertEquals(listOf(Command.ScrollDown, Command.ScrollDown), hearing("scroll_twice").hearRemote(REMOTE_PHRASES))
+        assertEquals(listOf(Command.ScrollDown, Command.ScrollDown), hearing("scroll_twice").hearRemote(book, Mode.SCROLL))
 
     @Test fun `scroll mode ignores other talk and gives way to heads up`() {
-        assertNull(hearing("talk", "nonsense", "go_home", "open_facebook", "silence").hearRemote(REMOTE_PHRASES))
-        assertEquals(emptyList<Command>(), hearing("talk", "wake").hearRemote(REMOTE_PHRASES))
+        assertNull(hearing("talk", "nonsense", "go_home", "open_facebook", "silence").hearRemote(book, Mode.SCROLL))
+        assertEquals(emptyList<Command>(), hearing("talk", "wake").hearRemote(book, Mode.SCROLL))
     }
 
     private companion object {

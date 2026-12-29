@@ -21,6 +21,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 
 /** The orb with Start and Stop, the first setup, and below them everything the app can do. */
@@ -102,8 +103,8 @@ class MainActivity : Activity() {
         val wide = minOf(screen.widthPixels, screen.heightPixels)
         setContentView(FrameLayout(this).apply {
             addView(sky)
-            addView(ringed, FrameLayout.LayoutParams(wide * 11 / 10, wide * 11 / 10, Gravity.END).apply { marginEnd = -wide * 45 / 100 })
-            addView(moon, FrameLayout.LayoutParams(wide * 5 / 10, wide * 5 / 10).apply { marginStart = -wide * 14 / 100 })
+            if (!simpleLook(context)) addView(ringed, FrameLayout.LayoutParams(wide * 11 / 10, wide * 11 / 10, Gravity.END).apply { marginEnd = -wide * 45 / 100 })
+            if (!simpleLook(context)) addView(moon, FrameLayout.LayoutParams(wide * 5 / 10, wide * 5 / 10).apply { marginStart = -wide * 14 / 100 })
             addView(front)
         })
     }
@@ -123,9 +124,11 @@ class MainActivity : Activity() {
     private fun fly(y: Int, end: Int) {
         sky.flyTo(y, end)
         val tall = resources.displayMetrics.heightPixels
-        ringed.translationY = tall * 1.05f - y * 0.62f
+        // On a longer page they fly slower, or they would cover the name at the top before the end.
+        val pace = minOf(1f, ui.dp(1100) / end.coerceAtLeast(1).toFloat())
+        ringed.translationY = tall * 1.05f - y * 0.62f * pace
         ringed.rotation = -20 + y * 0.004f / resources.displayMetrics.density
-        moon.translationY = tall * 1.75f - y * 0.8f
+        moon.translationY = tall * 1.75f - y * 0.8f * pace
         moon.rotation = 120f
     }
 
@@ -204,6 +207,7 @@ class MainActivity : Activity() {
         if (cameraGranted()) drawCursor()
         drawBanks()
         drawLearnedNames()
+        drawLook()
         body.add(ui.textButton("Show the setup again") { go(Setup.HEAR) }, above = 56)
     }
 
@@ -312,13 +316,7 @@ class MainActivity : Activity() {
         add(help)
     }
 
-    /** Dark glass: planets shine through a little, and words stay easy to read. The gaps show them fully. */
-    private fun section(title: String, fill: LinearLayout.() -> Unit) = body.add(ui.column().apply {
-        background = ui.shape(R.color.glass, 24)
-        setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(16))
-        add(ui.title(title))
-        fill()
-    }, above = 44)
+    private fun section(title: String, fill: LinearLayout.() -> Unit) = body.add(ui.glass(title, fill), above = 44)
 
     private fun drawStep(title: String, why: String, buttons: LinearLayout.() -> Unit) = section(title) {
         add(ui.body(why), above = 4)
@@ -326,13 +324,14 @@ class MainActivity : Activity() {
     }
 
     private fun drawCommands() = section("What you can say") {
-        for ((phrase, effect) in COMMANDS) add(ui.row().apply {
+        for (spoken in commandStore(this@MainActivity).all()) if (Mode.COMMAND in spoken.modes && spoken.phrases.isNotEmpty()) add(ui.row().apply {
             setPadding(0, ui.dp(10), 0, ui.dp(10))
-            addView(ui.strong(phrase), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(12) })
-            addView(ui.small(effect), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
+            addView(ui.strong(example(spoken)), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(12) })
+            addView(ui.small(spoken.name), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f))
         })
         add(ui.small("After \"scroll down\" or \"scroll up\", keep saying scroll down, scroll up or double tap. " +
             "It ends with \"stop\" or \"heads up\"."), above = 8)
+        add(ui.quietButton("Add or change commands") { startActivity(Intent(this@MainActivity, CommandsActivity::class.java)) }, above = 16)
     }
 
     private fun drawCursor() = section("Head cursor") {
@@ -361,6 +360,28 @@ class MainActivity : Activity() {
             }, above = 4)
     }
 
+    private fun drawLook() = section("Look") {
+        val context = this@MainActivity
+        add(ui.row().apply {
+            minimumHeight = ui.dp(56)
+            background = ui.ripple(R.color.on_surface, null, 12)
+            addView(ui.column().apply {
+                add(ui.strong("Simple look"))
+                add(ui.small("Flat and without moving pictures. Saves battery."))
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ui.dp(12) })
+            val simple = simpleLook(context)
+            addView(Switch(context).apply {
+                isChecked = simple
+                contentDescription = "Simple look"
+                isClickable = false // The whole row is the button.
+            })
+            setOnClickListener {
+                setSimpleLook(context, !simple)
+                recreate()
+            }
+        }, above = 4)
+    }
+
     /** A running service must tell Android again that it may now use the camera. */
     private fun allowCameraInService() { if (cameraGranted() && ListenService.status != null) ListenService.start(this) }
 
@@ -386,20 +407,5 @@ class MainActivity : Activity() {
         const val MIC_WHY = "Heads Up listens on this phone only. It has no internet access."
         const val ACTIONS_WHY = "Accessibility access lets the app take screenshots, go back, go home, scroll, tap, lock and open apps for you. " +
             "While the head cursor is on, it looks for buttons on the screen to snap to them. It uses only where they are, and it has no internet access."
-        val COMMANDS = listOf(
-            "open [app name]" to "Opens the app",
-            "pop [app name]" to "In a floating window",
-            "wrong app" to "Lets you pick again",
-            "screenshot" to "Saves the screen",
-            "scroll down" to "Swipes, then waits for more",
-            "scroll up" to "Swipes, then waits for more",
-            "double tap" to "Taps the middle twice",
-            "set timer for five minutes" to "Hours and seconds work too",
-            "timer stop" to "Silences it, or opens the clock",
-            "cursor" to "Move with your head",
-            "lock" to "Locks the screen",
-            "go back" to "Or just \"back\"",
-            "go home" to "Or just \"home\"",
-        )
     }
 }

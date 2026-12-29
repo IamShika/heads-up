@@ -23,6 +23,15 @@ fun learnedNames(context: Context): LearnedNames {
     )
 }
 
+private fun looks(context: Context) = context.getSharedPreferences("looks", Context.MODE_PRIVATE)
+
+/** The flat look without moving pictures, to save battery. */
+fun simpleLook(context: Context) = looks(context).getBoolean("simple", false)
+fun setSimpleLook(context: Context, simple: Boolean) = looks(context).edit().putBoolean("simple", simple).apply()
+
+/** False with the simple look, or if animations are switched off for the whole phone. */
+fun moves(context: Context) = !simpleLook(context) && android.animation.ValueAnimator.areAnimatorsEnabled()
+
 /** The bank switches the user changed. Apps without a choice are judged by name. */
 class BankChoices(context: Context) {
     private val file = context.getSharedPreferences("bank_apps", Context.MODE_PRIVATE)

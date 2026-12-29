@@ -77,6 +77,15 @@ class MainActivityTest {
         assertTrue(find("App settings")!!.isShown)
     }
 
+    @Test fun `the simple look stands still`() {
+        assertTrue(moves(app))
+        find("Skip the setup")!!.performClick()
+        (find("Simple look")!!.parent.parent as View).performClick()
+        assertTrue(simpleLook(app))
+        assertTrue(!moves(app))
+        assertNotNull(Robolectric.buildActivity(MainActivity::class.java).setup().get())
+    }
+
     @Test fun `the page scrolls below the bar, so a touch on the bar cannot press a hidden button`() {
         find("Skip the setup")!!.performClick()
         waitABit()

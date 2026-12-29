@@ -12,16 +12,6 @@ sealed interface Heard {
 
 const val UNKNOWN_WORD = "[unk]"
 const val WAKE_PHRASE = "heads up"
-val FIXED_PHRASES = listOf("screenshot", "screen shot", "take a screenshot", "take screenshot", "go back", "back",
-    "go home", "home",
-    "scroll down", "scroll up", "double tap", "stop", "wrong app",
-    "lock", "lock screen", "lock the screen", "timer stop", "stop timer", "stop the timer", "cursor") + TIMER_PHRASES
-
-/** What works in scroll mode without saying "heads up" again. */
-val REMOTE_PHRASES = listOf("scroll down", "scroll up", "double tap", "stop")
-
-/** What works while the head cursor is on, also without "heads up". */
-val CURSOR_PHRASES = listOf("click", "reset", "slower", "faster", "up", "down", "exit", "calibrate", "go back", "go home") + REMOTE_PHRASES
 
 /** TikTok can be heard as one word or as two, so every form is listened for. */
 fun spokenForms(label: String): Set<String> {
@@ -37,21 +27,5 @@ private fun plainWords(label: String) = normalize(label.replace(Regex("[^A-Za-z0
 fun knownNames(apps: List<AppEntry>, learned: Set<String>): Set<String> =
     apps.flatMapTo(learned.toMutableSet()) { spokenForms(it.label) }
 
-/** The phrases speech recognition may choose from, as the JSON list Vosk expects. */
-fun commandGrammar(names: Set<String>): String = 
-    grammar(FIXED_PHRASES + OPENERS + OPENERS.flatMap { opener -> names.map { "$opener $it" } })
-
 /** Phrases hold only letters, digits, spaces and apostrophes, so they need no escaping. */
 fun grammar(phrases: List<String>): String = (phrases + UNKNOWN_WORD).joinToString(",", "[", "]") { "\"$it\"" }
-
-fun interpret(words: List<Word>, names: Set<String>): Heard {
-    val start = words.dropWhile { it.text == UNKNOWN_WORD }
-    val command = parseCommand(start.dropLastWhile { it.text == UNKNOWN_WORD }.joinToString(" ") { it.text })
-    // Vosk can mix words from different phrases, so a name counts only if it is on the list.
-    val sureName = command is Command.Open && command.heard in names && start.none { it.text == UNKNOWN_WORD }
-    return when {
-        start.firstOrNull()?.text in OPENERS && !sureName -> Heard.UnclearName(start.first().endSeconds, start.first().text)
-        command != null -> Heard.Do(command)
-        else -> Heard.Unknown
-    }
-}

@@ -126,7 +126,7 @@ class ChoicePanel(private val service: AccessibilityService) {
 
     private fun showSheet(sheet: Sheet, height: Int) {
         show(sheet, minOf(service.resources.displayMetrics.widthPixels - ui.dp(24), ui.dp(480)), height, Gravity.BOTTOM, animation = 0)
-        if (!ValueAnimator.areAnimatorsEnabled()) return
+        if (!moves(service)) return
         sheet.open()
         for (i in 1 until sheet.childCount) sheet.getChildAt(i).run {
             translationY = ui.dp(28).toFloat()

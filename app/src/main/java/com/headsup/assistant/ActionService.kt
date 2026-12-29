@@ -9,12 +9,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Path
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.AlarmClock
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 
@@ -30,7 +32,16 @@ class ActionService : AccessibilityService() {
     private var timerEnds = 0L
     private val cursor by lazy { HeadCursor(this, ::say) }
 
+    private val volumes by lazy { Volumes(this) }
+    private val torch by lazy { Torch(this) }
+    private val switches by lazy { SystemSwitches(this) }
+    private val radios by lazy { RadioSwitch(this, ::say, ::tap) }
+    val placePicker by lazy { PlacePicker(this) }
+
     private var lastSeenApp: String? = null
+    /** The two apps used last, newest first. */
+    private var recent = emptyList<String>()
+    private var runs = 0
 
     val cursorOn get() = cursor.isOn
 
@@ -41,6 +52,7 @@ class ActionService : AccessibilityService() {
     override fun onCreate() {
         super.onCreate()
         offForBank = false
+        torch.start()
     }
 
     override fun onServiceConnected() { instance = this }
@@ -50,14 +62,24 @@ class ActionService : AccessibilityService() {
         instance = null
         cursor.stop()
         closePanel()
+        placePicker.hide()
+        radios.stop()
         return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        torch.stop()
+        super.onDestroy()
     }
 
     /** Only new windows are reported, and only the app they belong to is used. */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val app = event?.packageName?.toString() ?: return
+        radios.windowOpened(app)
         if (app == lastSeenApp) return
         lastSeenApp = app
+        // Without a launch icon it is the home screen or a part of the phone.
+        if (app != packageName && packageManager.getLaunchIntentForPackage(app) != null) recent = (listOf(app) + (recent - app)).take(2)
         turnOffIfBank(app)
     }
 
@@ -86,7 +108,15 @@ class ActionService : AccessibilityService() {
     fun stopCursor() = cursor.stop()
 
     /** Returns false if it could not be done. */
-    fun perform(command: Command, apps: List<AppEntry>): Boolean = when (command) {
+    fun perform(command: Command, apps: List<AppEntry>): Boolean {
+        val need = needOf(command)
+        if (need == null || isAllowed(this, need)) return act(command, apps)
+        startActivity(pageFor(this, need))
+        say("Allow this once, then say it again")
+        return false
+    }
+
+    private fun act(command: Command, apps: List<AppEntry>): Boolean = when (command) {
         // The short wait lets the orange dot leave the screen first.
         Command.Screenshot -> main.postDelayed({ performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }, 300)
         Command.Back -> performGlobalAction(GLOBAL_ACTION_BACK)
@@ -106,7 +136,63 @@ class ActionService : AccessibilityService() {
         Command.Reset -> cursor.isOn.also { cursor.reset() }
         Command.Calibrate -> cursor.isOn.also { if (it) cursor.calibrate() }
         Command.Exit -> cursor.isOn.also { cursor.stop() }
-        Command.Stop -> true.also { cursor.stop() }
+        Command.Stop -> true.also { runs++; cursor.stop() }
+        is Command.Switch -> when (command.what) {
+            Switchable.WIFI, Switchable.BLUETOOTH -> radios.switch(command.what, command.on)
+            Switchable.FLASH -> torch.switch(command.on)
+            else -> switches.switch(command.what, command.on)
+        }
+        is Command.Mute -> if (command.on) volumes.mute().also { if (it) say("Muted. Alarms still ring") } else volumes.unmute().also { if (it) say("Sound is back") }
+        is Command.Global -> performGlobalAction(command.action)
+        is Command.MediaKey -> press(command.key)
+        is Command.Volume -> volumes.change(command.stream, command.up)
+        Command.MuteMedia -> true.also { volumes.muteMedia() }
+        is Command.Brightness -> switches.brightness(command.change)
+        Command.Assistant -> open(Intent(Intent.ACTION_VOICE_COMMAND))
+        Command.PreviousApp -> previousApp()
+        is Command.Launch -> {
+            lastHeard = null // "Wrong app" is about names, and here is none.
+            lastFloating = command.floating
+            launch(AppEntry("", command.component))
+        }
+        is Command.Touch -> wholeScreen(this).let { size ->
+            tap(Point(command.x * (size.x - 1), command.y * (size.y - 1)), if (command.hold) HOLD else TAP)
+        }
+        Command.Wait -> true
+        is Command.Run -> run(command.steps, 0, ++runs, apps)
+    }
+
+    /** Does the steps one after another, with time for the screen to change. "Stop" or a new command list ends it. */
+    private fun run(steps: List<Command>, at: Int, number: Int, apps: List<AppEntry>): Boolean {
+        val step = steps.getOrNull(at) ?: return at > 0
+        if (!perform(step, apps)) {
+            if (at > 0) say("Step ${at + 1} did not work")
+            return false
+        }
+        main.postDelayed({ if (number == runs && instance != null) run(steps, at + 1, number, apps) }, timeFor(step))
+        return true
+    }
+
+    private fun timeFor(step: Command) = when (step) {
+        is Command.Launch, is Command.Global, Command.PreviousApp, Command.Assistant -> 1200L
+        is Command.Switch -> if (step.what == Switchable.WIFI || step.what == Switchable.BLUETOOTH) 4000L else 400L
+        is Command.Touch -> if (step.hold) 1500L else 700L
+        Command.Wait -> 1000L
+        else -> 600L
+    }
+
+    private fun press(key: Int): Boolean {
+        val audio = getSystemService(AudioManager::class.java)
+        for (part in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) audio.dispatchMediaKeyEvent(KeyEvent(part, key))
+        return true
+    }
+
+    /** From an app to the one before it. From the home screen, back to the last app. */
+    private fun previousApp(): Boolean {
+        val id = recent.firstOrNull { it != lastSeenApp } ?: return false
+        val app = packageManager.getLaunchIntentForPackage(id)?.component ?: return false
+        lastFloating = false
+        return launch(AppEntry("", app.flattenToString()))
     }
 
     fun answer(word: String) = when (word) {
@@ -213,8 +299,10 @@ class ActionService : AccessibilityService() {
         return openClock(AlarmClock.ACTION_SHOW_TIMERS).also { if (it && running) say("Stop it here") }
     }
 
-    private fun openClock(action: String): Boolean = try {
-        startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun openClock(action: String) = open(Intent(action))
+
+    private fun open(page: Intent): Boolean = try {
+        startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
     } catch (e: ActivityNotFoundException) {
         false
@@ -222,7 +310,8 @@ class ActionService : AccessibilityService() {
         false
     }
 
-    private fun tap(at: Point) = touch(GestureDescription.StrokeDescription(Path().apply { moveTo(at.x, at.y) }, 0, 50))
+    private fun tap(at: Point) = tap(at, TAP)
+    private fun tap(at: Point, time: Long) = touch(GestureDescription.StrokeDescription(Path().apply { moveTo(at.x, at.y) }, 0, time))
 
     /** Two short taps, 100 ms apart, at the cursor or in the middle of the screen. */
     private fun doubleTap(): Boolean {
@@ -244,6 +333,8 @@ class ActionService : AccessibilityService() {
         @Volatile var offForBank = false
             private set
         private const val OPPO_FLOATING = 100
+        private const val TAP = 50L
+        private const val HOLD = 900L
         private const val FREEFORM = 5 // Android's number for a floating window.
 
         /** Null while Accessibility access is off. */

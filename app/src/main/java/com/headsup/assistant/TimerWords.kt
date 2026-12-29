@@ -26,8 +26,7 @@ fun timerSeconds(words: String): Int? {
 fun timerText(seconds: Int): String = listOf("hour" to seconds / 3600, "minute" to seconds / 60 % 60, "second" to seconds % 60)
     .filter { it.second > 0 }.joinToString(" ") { (unit, n) -> if (n == 1) "1 $unit" else "$n ${unit}s" }
 
-/** What speech recognition should expect. It can also combine the parts, such as hours with minutes. */
-val TIMER_PHRASES: List<String> = (1..59).flatMap { n ->
-    UNITS.keys.filter { it != "hour" || n <= 24 }.map { unit -> "set timer for ${numberWords(n)} $unit${if (n == 1) "" else "s"}" }
-} + listOf("set a timer for five minutes", "set timer for a minute", "set timer for an hour", "set timer for half an hour",
-    "set a timer for one hour and thirty minutes", "set timer for two hours and fifteen minutes")
+/** What speech recognition should expect after "set timer for". It can also combine the parts, such as hours with minutes. */
+val TIMER_LENGTHS: List<String> = (1..59).flatMap { n ->
+    UNITS.keys.filter { it != "hour" || n <= 24 }.map { unit -> "${numberWords(n)} $unit${if (n == 1) "" else "s"}" }
+} + listOf("a minute", "an hour", "half an hour", "one hour and thirty minutes", "two hours and fifteen minutes")

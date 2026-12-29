@@ -1,6 +1,5 @@
 package com.headsup.assistant
 
-import android.animation.ValueAnimator
 import android.annotation.TargetApi
 import android.content.Context
 import android.graphics.Canvas
@@ -19,6 +18,7 @@ data class OrbLook(val dawn: Float, val heard: Boolean, val loudness: Float)
 /** A small planet that shows if the app listens and what it hears. It asks [look] before every picture. */
 class OrbView(context: Context, tint: Int = R.color.orb, night: Int = R.color.orb_night, private val look: () -> OrbLook) : View(context) {
     private val motion = OrbMotion()
+    private val moves = moves(context)
     private var drawnAt = 0L
     private val planet = Planet(context, context.getColor(tint), context.getColor(night))
 
@@ -40,7 +40,7 @@ class OrbView(context: Context, tint: Int = R.color.orb, night: Int = R.color.or
         val dt = ((now - drawnAt) / 1000f).coerceIn(0f, LONGEST_STEP)
         drawnAt = now
         val look = look()
-        if (ValueAnimator.areAnimatorsEnabled()) motion.step(look.dawn, look.heard, look.loudness, dt)
+        if (moves) motion.step(look.dawn, look.heard, look.loudness, dt)
         else motion.jump(look.dawn, look.heard)
         planet.draw(canvas, width, motion)
         if (!motion.resting) postInvalidateOnAnimation()
@@ -56,7 +56,7 @@ class OrbView(context: Context, tint: Int = R.color.orb, night: Int = R.color.or
 /** Draws a planet as well as this phone can. */
 class Planet(context: Context, tint: Int, night: Int) {
     private val sun = context.getColor(R.color.dot)
-    private val shaded = if (Build.VERSION.SDK_INT >= 33) ShadedOrb.make(context, tint, night, sun) else null
+    private val shaded = if (Build.VERSION.SDK_INT >= 33 && !simpleLook(context)) ShadedOrb.make(context, tint, night, sun) else null
     private val simple by lazy { SimpleOrb(tint, night, sun) }
 
     fun draw(canvas: Canvas, size: Int, motion: OrbMotion) {

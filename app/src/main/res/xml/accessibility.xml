@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Window content is used only by ButtonFinder.kt: where the buttons are, while the head cursor is on. -->
+<!-- Window content is used by ButtonFinder.kt: where the buttons are, while the head cursor is on. -->
+<!-- And by PhoneControls.kt: to find the Wi-Fi or Bluetooth switch on the settings page it has just opened. -->
 <!-- Window events only tell which app was opened, so Heads Up can turn itself off for bank apps. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"

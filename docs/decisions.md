@@ -36,3 +36,10 @@
 - Sections stand on dark glass, because words on a bright planet could not be read.
 - The dot over other apps is a tiny sun of 40 dp. The bubble stays plain, because scroll mode can last long and an animation would cost battery all that time.
 - The app picker opens with its own circle effect. Android's circular reveal stayed stuck on the long app list in a test.
+- Wi-Fi and Bluetooth are switched on the phone's settings page, because Android ignores apps that try it directly. It presses only the first switch, only on a settings page, and only if it shows the state the phone has.
+- "Mute" leaves alarms alone. Muting twice keeps the first volumes.
+- "Wifi", "bluetooth" and "unmute" have stand-in spellings, because the speech model writes them differently. Measured with 24 computer voices each.
+- Built-in commands keep their action. Only their name and words can change, so nothing can be broken for good.
+- Own commands save short ids for actions, so new versions can still read them. Unknown ids are skipped.
+- Left out: mute the microphone (the app could not hear "unmute"), answer and end calls (it does not listen during calls), and actions that need root.
+- The word list is read from the speech model itself, so it always fits.

@@ -132,6 +132,8 @@ class ListenService : Service() {
                 if (!micAllowed()) {
                     releaseMic()
                     sleepUntilChange()
+                } else if (teach != null) {
+                    writeDown(hearing)
                 } else if (hearing.waitForWake()) {
                     do {
                         wakes++
@@ -144,6 +146,15 @@ class ListenService : Service() {
         }
     }
 
+    /** For the editor: the next thing said is written down instead of done. */
+    private fun writeDown(hearing: Hearing) {
+        val answer = teach ?: return
+        teach = null
+        beep(ToneGenerator.TONE_PROP_BEEP)
+        val words = hearing.hearPhrase()
+        main.post { answer(words) }
+    }
+
     private fun refreshApps() {
         if (!appsChanged) return
         appsChanged = false
@@ -154,7 +165,8 @@ class ListenService : Service() {
     private fun takeCommand(hearing: Hearing): Boolean {
         onMain { ActionService.instance?.showDot(); true }
         beep(ToneGenerator.TONE_PROP_BEEP)
-        val heard = hearing.hearCommand(knownNames(apps, learnedNames(this).all().keys))
+        val book = Phrasebook(commandStore(this).all())
+        val heard = hearing.hearCommand(book, knownNames(apps, learnedNames(this).all().keys))
         val done = onMain {
             val actions = ActionService.instance
             if (heard is Heard.Do) {
@@ -179,28 +191,28 @@ class ListenService : Service() {
             onMain { if (actions.waitingForChoice) actions.answer(choice ?: "none"); true }
         }
         return when {
-            actions.cursorOn -> cursorMode(hearing)
-            done && heard is Heard.Do && (heard.command == Command.ScrollDown || heard.command == Command.ScrollUp) -> scrollMode(hearing)
+            actions.cursorOn -> cursorMode(hearing, book)
+            done && heard is Heard.Do && (heard.command == Command.ScrollDown || heard.command == Command.ScrollUp) -> scrollMode(hearing, book)
             else -> false
         }
     }
 
     /** Until "exit", or until the cursor stops by itself. */
-    private fun cursorMode(hearing: Hearing) =
-        remoteMode(hearing, CURSOR_PHRASES, stillOn = { ActionService.instance?.cursorOn == true }) { stopCursor() }
+    private fun cursorMode(hearing: Hearing, book: Phrasebook) =
+        remoteMode(hearing, book, Mode.CURSOR, stillOn = { ActionService.instance?.cursorOn == true }) { stopCursor() }
 
-    private fun scrollMode(hearing: Hearing): Boolean {
+    private fun scrollMode(hearing: Hearing, book: Phrasebook): Boolean {
         onMain { ActionService.instance?.showScrollMode(); true }
-        return remoteMode(hearing, REMOTE_PHRASES, stillOn = { true }) { closePanel() }
+        return remoteMode(hearing, book, Mode.SCROLL, stillOn = { true }) { closePanel() }
     }
 
     /**
      * Does commands one after another without "heads up", like a remote control, until the user ends it
      * or the microphone must stop. Returns true if "heads up" was said, so another command follows.
      */
-    private fun remoteMode(hearing: Hearing, phrases: List<String>, stillOn: () -> Boolean, end: ActionService.() -> Unit): Boolean {
+    private fun remoteMode(hearing: Hearing, book: Phrasebook, mode: Mode, stillOn: () -> Boolean, end: ActionService.() -> Unit): Boolean {
         while (true) {
-            val commands = hearing.hearRemote(phrases, stillOn)
+            val commands = hearing.hearRemote(book, mode, stillOn)
             if (commands?.isEmpty() == true) return true
             for (command in commands.orEmpty()) {
                 onMain { ActionService.instance?.perform(command, apps) ?: false }
@@ -219,6 +231,7 @@ class ListenService : Service() {
             releaseMic()
             return null
         }
+        if (teach != null) return null // The editor is waiting. The microphone stays on for it.
         val chunk = ShortArray(CHUNK)
         if ((recorder ?: openMic())?.read(chunk, 0, CHUNK) == CHUNK) return chunk.also { loudness = loudness(it) }
         releaseMic()
@@ -352,6 +365,8 @@ class ListenService : Service() {
             private set
         @Volatile var wakes = 0
             private set
+        /** Set by the editor to have the next words written down. It gets null if nothing was heard. */
+        @Volatile var teach: ((String?) -> Unit)? = null
         const val READY = "Say \"heads up\", then a command"
         private const val OFF_FOR_BANK = "Off for your bank app. Tap here to turn it on again."
         private const val ACTION_STOP = "stop"
