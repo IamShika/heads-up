@@ -22,5 +22,11 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
+    implementation("com.alphacephei:vosk-android:0.3.75") { exclude(group = "net.java.dev.jna") }
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
     testImplementation("junit:junit:4.13.2")
+    // Lets the tests run the real speech model on a computer.
+    testImplementation("com.alphacephei:vosk:0.3.45")
+    testImplementation("net.java.dev.jna:jna:5.18.1")
+    testImplementation("org.json:json:20240303")
 }

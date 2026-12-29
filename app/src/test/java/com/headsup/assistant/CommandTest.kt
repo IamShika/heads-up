@@ -20,6 +20,9 @@ class CommandTest {
 
     @Test fun `open keeps the app words`() = assertEquals(Command.Open("cap cut"), parseCommand("open cap cut"))
 
+    @Test fun `the before an app name is dropped`() =
+        assertEquals(Command.Open("calculator"), parseCommand("open the calculator"))
+
     @Test fun `case and extra spaces do not matter`() =
         assertEquals(Command.Open("cap cut"), parseCommand("  Open  Cap   Cut "))
 

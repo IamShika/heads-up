@@ -8,6 +8,14 @@ sealed interface Match {
     data class Unsure(val top: List<AppEntry>) : Match
 }
 
+/** A learned pick wins, unless the words are also another app's real name. Then the user chooses. */
+fun chooseApp(heard: String, apps: List<AppEntry>, learned: AppEntry?): Match {
+    if (learned == null) return matchApp(heard, apps)
+    val others = apps - learned
+    if (others.none { letters(it.label) == letters(heard) }) return Match.Sure(learned)
+    return Match.Unsure(listOf(learned) + closest(heard, others).take(2))
+}
+
 fun matchApp(heard: String, apps: List<AppEntry>): Match {
     val wanted = letters(heard)
     apps.filter { letters(it.label) == wanted }.singleOrNull()?.let { return Match.Sure(it) }

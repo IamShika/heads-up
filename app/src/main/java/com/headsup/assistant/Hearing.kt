@@ -1,0 +1,87 @@
+package com.headsup.assistant
+
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+
+/**
+ * Turns microphone sound into words. [read] gives the next 100 ms of sound,
+ * or null when the microphone must stop.
+ */
+class Hearing(private val model: Model, private val read: () -> ShortArray?) {
+
+    /** Waits for "heads up". Returns false if the microphone had to stop first. */
+    fun waitForWake(): Boolean = recognizer(grammar(listOf(WAKE_PHRASE))).use { recognizer ->
+        val detector = SoundDetector()
+        var hearing = false
+        var awake = false
+        while (!awake) {
+            val sound = detector.accept(read() ?: break)
+            if (sound.isEmpty() && hearing) recognizer.reset()
+            hearing = sound.isNotEmpty()
+            awake = sound.any { WAKE_PHRASE in recognizer.hear(it) }
+        }
+        awake
+    }
+
+    /** Listens for one command. Returns null if the microphone had to stop. */
+    fun hearCommand(names: Set<String>): Heard? {
+        val sound = mutableListOf<ShortArray>()
+        val heard = recognizer(commandGrammar(names)).use { recognizer ->
+            var words = emptyList<Word>()
+            while (words.all { it.text == UNKNOWN_WORD }) {
+                val chunk = read() ?: return null
+                sound += chunk
+                if (recognizer.acceptWaveForm(chunk, chunk.size)) {
+                    words = wordsIn(recognizer.result)
+                } else if (sound.size >= MAX_COMMAND || (sound.size >= COMMAND_WINDOW && recognizer.nothingYet())) {
+                    words = wordsIn(recognizer.finalResult)
+                    break
+                }
+            }
+            interpret(words, names)
+        }
+        if (heard !is Heard.UnclearName) return heard
+        val name = hearAnything(sound, (heard.fromSeconds * SAMPLE_RATE).toInt())
+        return parseCommand("open $name")?.let { Heard.Do(it) } ?: Heard.Unknown
+    }
+
+    /** Listens for "one", "two", "three" or "none" while the panel is open. */
+    fun hearChoice(stillOpen: () -> Boolean): String? = recognizer(grammar(CHOICES)).use { recognizer ->
+        repeat(CHOICE_WINDOW) {
+            if (!stillOpen()) return null
+            val text = recognizer.hear(read() ?: return null)
+            text.split(" ").firstOrNull { it in CHOICES }?.let { return it }
+        }
+        null
+    }
+
+    private fun hearAnything(sound: List<ShortArray>, fromSample: Int): String = Recognizer(model, SAMPLE_RATE).use { recognizer ->
+        val all = sound.fold(ShortArray(0)) { a, b -> a + b }
+        val rest = all.copyOfRange(fromSample.coerceAtMost(all.size), all.size)
+        val first = if (recognizer.acceptWaveForm(rest, rest.size)) textIn(recognizer.result) else ""
+        "$first ${textIn(recognizer.finalResult)}".trim()
+    }
+
+    private fun recognizer(grammar: String) = Recognizer(model, SAMPLE_RATE, grammar).apply { setWords(true) }
+
+    private fun Recognizer.hear(chunk: ShortArray): String =
+        if (acceptWaveForm(chunk, chunk.size)) textIn(result) else JSONObject(partialResult).optString("partial")
+
+    private fun Recognizer.nothingYet() = JSONObject(partialResult).optString("partial").replace(UNKNOWN_WORD, "").isBlank()
+
+    private fun textIn(json: String) = JSONObject(json).optString("text")
+
+    private fun wordsIn(json: String): List<Word> {
+        val words = JSONObject(json).optJSONArray("result") ?: return emptyList()
+        return List(words.length()) { words.getJSONObject(it).run { Word(getString("word"), getDouble("end")) } }
+    }
+
+    companion object {
+        const val SAMPLE_RATE = 16000f
+        private const val COMMAND_WINDOW = 50 // chunks of 100 ms: 5 seconds to start speaking
+        private const val MAX_COMMAND = 100
+        private const val CHOICE_WINDOW = 100
+        private val CHOICES = listOf("one", "two", "three", "none")
+    }
+}

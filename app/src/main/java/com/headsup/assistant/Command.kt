@@ -20,7 +20,7 @@ fun parseCommand(text: String): Command? = when (val said = normalize(text)) {
     "wrong app" -> Command.WrongApp
     else -> when {
         said.matches(SCREENSHOT) -> Command.Screenshot
-        said.startsWith("open ") -> Command.Open(said.removePrefix("open "))
+        said.startsWith("open ") -> Command.Open(said.removePrefix("open ").removePrefix("the "))
         else -> null
     }
 }

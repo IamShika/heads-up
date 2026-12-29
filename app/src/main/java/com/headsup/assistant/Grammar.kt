@@ -25,19 +25,24 @@ fun spokenForms(label: String): Set<String> {
 
 private fun plainWords(label: String) = normalize(label.replace(Regex("[^A-Za-z0-9' ]"), " "))
 
+/** Every way to say an app: its own name, and the words learned for it. */
+fun knownNames(apps: List<AppEntry>, learned: Set<String>): Set<String> =
+    apps.flatMapTo(learned.toMutableSet()) { spokenForms(it.label) }
+
 /** The phrases speech recognition may choose from, as the JSON list Vosk expects. */
-fun commandGrammar(apps: List<AppEntry>, learned: Set<String>): String {
-    val names = apps.flatMapTo(mutableSetOf()) { spokenForms(it.label) } + learned
-    return grammar(FIXED_PHRASES + "open" + names.map { "open $it" })
-}
+fun commandGrammar(names: Set<String>): String = grammar(FIXED_PHRASES + "open" + names.map { "open $it" })
 
 /** Phrases hold only letters, digits, spaces and apostrophes, so they need no escaping. */
 fun grammar(phrases: List<String>): String = (phrases + UNKNOWN_WORD).joinToString(",", "[", "]") { "\"$it\"" }
 
-fun interpret(words: List<Word>): Heard {
+fun interpret(words: List<Word>, names: Set<String>): Heard {
     val start = words.dropWhile { it.text == UNKNOWN_WORD }
-    if (start.firstOrNull()?.text == "open" && (start.size == 1 || start.any { it.text == UNKNOWN_WORD }))
-        return Heard.UnclearName(start.first().endSeconds)
-    val said = start.dropLastWhile { it.text == UNKNOWN_WORD }.joinToString(" ") { it.text }
-    return parseCommand(said)?.let { Heard.Do(it) } ?: Heard.Unknown
+    val command = parseCommand(start.dropLastWhile { it.text == UNKNOWN_WORD }.joinToString(" ") { it.text })
+    // Vosk can mix words from different phrases, so a name counts only if it is on the list.
+    val sureName = command is Command.Open && command.heard in names && start.none { it.text == UNKNOWN_WORD }
+    return when {
+        start.firstOrNull()?.text == "open" && !sureName -> Heard.UnclearName(start.first().endSeconds)
+        command != null -> Heard.Do(command)
+        else -> Heard.Unknown
+    }
 }

@@ -60,4 +60,17 @@ class AppMatcherTest {
         assertEquals("CapCut", ranked.first().label)
         assertEquals(phone.size, ranked.size)
     }
+
+    @Test fun `a learned pick opens straight away`() =
+        assertEquals(Match.Sure(app("CapCut")), chooseApp("purple elephant", phone, learned = app("CapCut")))
+
+    @Test fun `without a learned pick the closest name decides`() =
+        assertEquals(Match.Sure(app("CapCut")), chooseApp("cap cut", phone, learned = null))
+
+    @Test fun `teaching camera to mean Canva still lets you reach Camera`() {
+        val canva = app("Canva")
+        val match = chooseApp("camera", phone + canva, learned = canva) as Match.Unsure
+        assertEquals(listOf(canva, app("Camera")), match.top.take(2))
+        assertEquals(3, match.top.size)
+    }
 }

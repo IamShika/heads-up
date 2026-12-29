@@ -1,0 +1,80 @@
+package com.headsup.assistant
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.vosk.Model
+
+/** Runs the real speech model on short computer-made recordings. Needs tools/get_model.sh first. */
+class HearingTest {
+    private var chunksRead = 0
+    private val apps = listOf("Facebook", "Roblox", "Camera").map { AppEntry(it, it) }
+    private val names = knownNames(apps, emptySet())
+
+    /** Plays the recordings one after another, then reports that the microphone stopped. */
+    private fun hearing(vararg names: String): Hearing {
+        val sound = names.map { samples(it) }.fold(ShortArray(0)) { a, b -> a + b }
+        val chunks = (0 until sound.size / 1600).map { sound.copyOfRange(it * 1600, (it + 1) * 1600) }.iterator()
+        return Hearing(model) { if (chunks.hasNext()) chunks.next().also { chunksRead++ } else null }
+    }
+
+    private fun samples(name: String): ShortArray {
+        if (name == "silence") return ShortArray(16000 * 12)
+        val bytes = javaClass.getResourceAsStream("/speech/$name.wav")!!.readBytes()
+        val data = String(bytes, Charsets.ISO_8859_1).indexOf("data") + 8
+        val shorts = ByteBuffer.wrap(bytes, data, bytes.size - data).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return ShortArray(shorts.remaining()).also { shorts.get(it) }
+    }
+
+    @Test fun `wakes for heads up, also after other talk`() {
+        assertTrue(hearing("wake").waitForWake())
+        assertTrue(hearing("talk", "silence", "wake").waitForWake())
+    }
+
+    @Test fun `does not wake for other talk or silence`() = assertFalse(hearing("talk", "silence", "nonsense").waitForWake())
+
+    @Test fun `hears a command right after waking`() {
+        val hearing = hearing("wake", "go_home")
+        assertTrue(hearing.waitForWake())
+        assertEquals(Heard.Do(Command.Home), hearing.hearCommand(names))
+    }
+
+    @Test fun `hears a known app name`() =
+        assertEquals(Heard.Do(Command.Open("facebook")), hearing("open_facebook").hearCommand(names))
+
+    @Test fun `hears something for a strange app name`() {
+        val heard = hearing("open_roblox").hearCommand(names)
+        assertTrue("$heard", heard is Heard.Do && heard.command is Command.Open)
+    }
+
+    @Test fun `a learned name is heard straight away`() {
+        val open = (hearing("open_roblox").hearCommand(names) as Heard.Do).command as Command.Open
+        val again = hearing("open_roblox").hearCommand(knownNames(apps, setOf(open.heard)))
+        assertEquals(Heard.Do(open), again)
+    }
+
+    @Test fun `gives up after five seconds of silence`() {
+        assertEquals(Heard.Unknown, hearing("silence").hearCommand(names))
+        assertEquals(50, chunksRead)
+    }
+
+    @Test fun `nonsense is not a command`() = assertEquals(Heard.Unknown, hearing("nonsense", "silence").hearCommand(names))
+
+    @Test fun `stops at once when the microphone is taken`() = assertNull(hearing().hearCommand(names))
+
+    @Test fun `hears a choice, gives up after ten seconds, and stops when the panel closes`() {
+        assertEquals("two", hearing("two").hearChoice { true })
+        chunksRead = 0
+        assertNull(hearing("silence").hearChoice { true })
+        assertEquals(100, chunksRead)
+        assertNull(hearing("two").hearChoice { false })
+    }
+
+    private companion object {
+        val model by lazy { Model("src/main/assets/model-en-us") }
+    }
+}
