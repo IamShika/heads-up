@@ -20,24 +20,19 @@ class ChoicePanel(private val service: AccessibilityService) {
     private val ui = Ui(service)
     private var shown: View? = null
 
-    fun showMessage(message: String, details: String? = null) {
-        val pill = ui.row().apply {
-            background = ui.shape(R.color.state, 28)
-            setPadding(ui.dp(16), ui.dp(12), ui.dp(24), ui.dp(12))
+    /** A small see-through bubble. Touches go through it to the app below. */
+    fun showMessage(message: String) {
+        val bubble = ui.row().apply {
+            background = ui.shape(R.color.bubble, 18).apply { setStroke(ui.dp(1), service.getColor(R.color.bubble_edge)) }
+            setPadding(ui.dp(10), ui.dp(6), ui.dp(14), ui.dp(6))
             addView(ImageView(service).apply {
                 setImageResource(R.drawable.ic_mic)
-                imageTintList = ColorStateList.valueOf(service.getColor(R.color.on_state))
-            }, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)).apply { marginEnd = ui.dp(12) })
-            addView(ui.column().apply {
-                addView(ui.text(message, 16f, R.color.on_state, medium = true))
-                if (details != null) addView(ui.text(details, 14f, R.color.on_state))
-            })
+                imageTintList = ColorStateList.valueOf(service.getColor(R.color.on_bubble))
+            }, LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { marginEnd = ui.dp(6) })
+            addView(ui.text(message, 14f, R.color.on_bubble, medium = true))
         }
-        show(pill, WindowManager.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            windowAnimations = android.R.style.Animation_Toast
-        })
+        show(bubble, WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP, android.R.style.Animation_Toast,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
     }
 
     fun showChoices(heard: String, choices: List<AppEntry>, onOther: () -> Unit, onPick: (AppEntry?) -> Unit) {
@@ -94,17 +89,17 @@ class ChoicePanel(private val service: AccessibilityService) {
         }
 
     private fun showSheet(sheet: View, height: Int) =
-        show(sheet, WindowManager.LayoutParams(minOf(service.resources.displayMetrics.widthPixels - ui.dp(24), ui.dp(480)), height).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            windowAnimations = android.R.style.Animation_InputMethod
-        })
+        show(sheet, minOf(service.resources.displayMetrics.widthPixels - ui.dp(24), ui.dp(480)), height,
+            Gravity.BOTTOM, android.R.style.Animation_InputMethod)
 
-    private fun show(view: View, params: WindowManager.LayoutParams) {
+    private fun show(view: View, width: Int, height: Int, edge: Int, animation: Int, extraFlags: Int = 0) {
         hide()
-        params.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        params.format = PixelFormat.TRANSLUCENT
-        params.y = ui.dp(12)
+        val params = WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or extraFlags, PixelFormat.TRANSLUCENT).apply {
+            gravity = edge or Gravity.CENTER_HORIZONTAL
+            windowAnimations = animation
+            y = ui.dp(12)
+        }
         windows.addView(view, params)
         shown = view
     }

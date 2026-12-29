@@ -6,13 +6,10 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Path
-import android.os.Handler
-import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 
 /** Does what was asked. Android runs it while Accessibility access is on. Main thread only. */
 class ActionService : AccessibilityService() {
-    private val main = Handler(Looper.getMainLooper())
     private val panel by lazy { ChoicePanel(this) }
     private val learned by lazy { learnedNames(this) }
     private var choices = emptyList<AppEntry>()
@@ -35,24 +32,19 @@ class ActionService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
-    fun showListening() = panel.showMessage("Listening…")
-    fun showScrollMode() = panel.showMessage("Scroll mode", "Say scroll down, scroll up, double tap or stop")
+    fun showScrollMode() = panel.showMessage("Scroll mode")
 
     /** Returns false if it could not be done. */
-    fun perform(command: Command, apps: List<AppEntry>): Boolean {
-        closePanel()
-        return when (command) {
-            // The wait lets our own "Listening" message leave the screen first.
-            Command.Screenshot -> main.postDelayed({ performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }, 400)
-            Command.Back -> performGlobalAction(GLOBAL_ACTION_BACK)
-            Command.Home -> performGlobalAction(GLOBAL_ACTION_HOME)
-            Command.ScrollDown -> swipe(from = 0.7f, to = 0.3f)
-            Command.ScrollUp -> swipe(from = 0.3f, to = 0.7f)
-            Command.DoubleTap -> doubleTap()
-            Command.Stop -> true
-            is Command.Open -> open(command.heard, apps)
-            Command.WrongApp -> correctLast(apps)
-        }
+    fun perform(command: Command, apps: List<AppEntry>): Boolean = when (command) {
+        Command.Screenshot -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+        Command.Back -> performGlobalAction(GLOBAL_ACTION_BACK)
+        Command.Home -> performGlobalAction(GLOBAL_ACTION_HOME)
+        Command.ScrollDown -> swipe(from = 0.7f, to = 0.3f)
+        Command.ScrollUp -> swipe(from = 0.3f, to = 0.7f)
+        Command.DoubleTap -> doubleTap()
+        Command.Stop -> true
+        is Command.Open -> open(command.heard, apps)
+        Command.WrongApp -> correctLast(apps)
     }
 
     fun answer(word: String) = when (word) {

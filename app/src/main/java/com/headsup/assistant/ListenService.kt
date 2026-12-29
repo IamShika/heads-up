@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -21,6 +22,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.util.Log
 import java.io.IOException
 import java.util.concurrent.ExecutionException
@@ -135,13 +138,11 @@ class ListenService : Service() {
 
     /** Returns true if "heads up" was said again, so another command follows. */
     private fun takeCommand(hearing: Hearing): Boolean {
-        onMain { ActionService.instance?.showListening(); true }
+        onMain { ActionService.instance?.closePanel(); true } // Nothing of ours may be left on a screenshot.
         beep(ToneGenerator.TONE_PROP_BEEP)
         val heard = hearing.hearCommand(knownNames(apps, learnedNames(this).all().keys))
         val done = onMain {
-            val actions = ActionService.instance
-            if (heard is Heard.Do) actions?.perform(heard.command, apps) ?: false
-            else { actions?.closePanel(); heard == null }
+            if (heard is Heard.Do) ActionService.instance?.perform(heard.command, apps) ?: false else heard == null
         }
         if (!done) beep(ToneGenerator.TONE_PROP_NACK)
         else if (heard is Heard.Do && (heard.command == Command.ScrollDown || heard.command == Command.ScrollUp))
@@ -159,16 +160,15 @@ class ListenService : Service() {
         onMain { ActionService.instance?.showScrollMode(); true }
         while (true) {
             val commands = hearing.hearRemote()
+            if (commands?.isEmpty() == true) return true
+            for (command in commands.orEmpty()) {
+                onMain { ActionService.instance?.perform(command, apps) ?: false }
+                Thread.sleep(GESTURE_TIME) // A new gesture would cut off the one before it.
+            }
             if (commands == null || Command.Stop in commands) {
                 onMain { ActionService.instance?.closePanel(); true }
                 return false
             }
-            if (commands.isEmpty()) return true
-            for (command in commands) {
-                onMain { ActionService.instance?.perform(command, apps) ?: false }
-                Thread.sleep(GESTURE_TIME) // A new gesture would cut off the one before it.
-            }
-            onMain { ActionService.instance?.showScrollMode(); true }
         }
     }
 
@@ -237,13 +237,24 @@ class ListenService : Service() {
 
     private fun wakeWorker() = synchronized(change) { change.notifyAll() }
 
-    private fun beep(tone: Int) = try {
+    /** A beep, or a buzz when the phone is silent: short for "go ahead", long for "not understood". */
+    private fun beep(tone: Int) {
+        if (audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION) > 0) return playTone(tone)
+        val length = if (tone == ToneGenerator.TONE_PROP_NACK) 250L else 40L
+        // Marked as accessibility feedback, because Android drops ordinary buzzes in silent mode.
+        getSystemService(Vibrator::class.java).vibrate(
+            VibrationEffect.createOneShot(length, VibrationEffect.DEFAULT_AMPLITUDE),
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY).build(),
+        )
+    }
+
+    private fun playTone(tone: Int) = try {
         val tones = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70)
         tones.startTone(tone, 150)
         main.postDelayed({ tones.release() }, 400)
         Unit
     } catch (e: RuntimeException) {
-        Unit // No sound is free right now. The message on screen still shows.
+        Unit // No sound is free right now.
     }
 
     /** Runs on the main thread and waits. False if it failed, for example because access was just switched off. */

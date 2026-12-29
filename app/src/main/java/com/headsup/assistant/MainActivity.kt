@@ -87,7 +87,7 @@ class MainActivity : Activity() {
             setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(24))
             add(ui.text(status ?: "Off", 24f, color).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
             val hint = when {
-                listening -> "Wait for the beep before the command."
+                listening -> "Wait for the beep before the command. On silent, wait for the buzz."
                 status == null && canStart -> "Press Start to listen for \"heads up\"."
                 status == null -> "Finish the setup below first."
                 else -> null // The other statuses say it all.

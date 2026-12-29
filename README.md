@@ -1,6 +1,6 @@
 # Heads Up
 
-A free, offline voice assistant for Android 10 and newer. Say "heads up", wait for the beep, then say a command.
+A free, offline voice assistant for Android 10 and newer. Say "heads up", wait for the beep (or a buzz when the phone is silent), then say a command.
 
 | Say | Result |
 |---|---|

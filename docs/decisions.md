@@ -16,3 +16,5 @@
 - A pick between two apps with the same name is final; it asks again only when the words are another app's real name and not the learned app's own.
 - Scroll mode has no time limit, as the user asked. Only complete phrases count, so other talk does not scroll.
 - Colors follow the wallpaper on Android 12 and newer, with a fixed blue set for older phones.
+- No "Listening" bubble, because it blocked the view. A beep says "go ahead", or a buzz when the phone is silent.
+- Robolectric was added for tests only. Version 0.3 passed width and height where Android expects window type and options, and nothing here checked the window itself.
