@@ -86,3 +86,7 @@ Needs JDK 17 or newer, Gradle 8.13 or newer and the Android SDK.
     gradle testDebugUnitTest assembleRelease
 
 Speech recognition: [Vosk](https://alphacephei.com/vosk/), Apache 2.0. Face tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe), Apache 2.0, without its usage reporting. [JNA](https://github.com/java-native-access/jna), Apache 2.0 or LGPL 2.1.
+
+## License
+
+[MIT](LICENSE). The libraries and models listed above keep their own licenses.
