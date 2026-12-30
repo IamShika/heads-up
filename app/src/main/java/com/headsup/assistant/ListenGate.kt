@@ -37,10 +37,35 @@ class SoundDetector {
     }
 
     private companion object {
-        const val MIN_FLOOR = 60.0
+        const val MIN_FLOOR = 25.0
         const val LOUD_RATIO = 2.5
-        const val FLOOR_RISE = 1.05
+        const val FLOOR_RISE = 1.08
         const val CHUNKS_BEFORE = 5
         const val CHUNKS_AFTER = 10
+    }
+}
+
+/**
+ * Brings quiet and loud voices to about the same volume, because the speech model misses quiet ones.
+ * It follows the loudest recent sound, and slides between volumes so nothing clicks.
+ */
+class Volume {
+    private var loudest = 0.0
+    private var last: Double? = null
+
+    fun even(chunk: ShortArray): ShortArray {
+        loudest = maxOf(rms(chunk), loudest * FADE)
+        val next = minOf(MOST, WANTED / loudest.coerceAtLeast(1.0))
+        val from = last ?: next
+        last = next
+        return ShortArray(chunk.size) { i ->
+            (chunk[i] * (from + (next - from) * i / chunk.size)).coerceIn(Short.MIN_VALUE.toDouble(), Short.MAX_VALUE.toDouble()).toInt().toShort()
+        }
+    }
+
+    private companion object {
+        const val WANTED = 3000.0
+        const val MOST = 16.0
+        const val FADE = 0.97
     }
 }

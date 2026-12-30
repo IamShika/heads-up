@@ -17,8 +17,15 @@ class HearingTest {
     private val names = knownNames(apps, emptySet())
 
     /** Plays the recordings one after another, then reports that the microphone stopped. */
-    private fun hearing(vararg names: String): Hearing {
-        val sound = names.map { samples(it) }.fold(ShortArray(0)) { a, b -> a + b }
+    private fun hearing(vararg names: String) = hearing(names.map { samples(it) }.fold(ShortArray(0)) { a, b -> a + b })
+
+    /** From far away: much quieter, with the hiss of a real microphone. */
+    private fun farAway(vararg names: String): Hearing {
+        val hiss = java.util.Random(1)
+        return hearing(names.flatMap { samples(it).toList() }.map { (it * 0.05 + hiss.nextGaussian() * 12).toInt().toShort() }.toShortArray())
+    }
+
+    private fun hearing(sound: ShortArray): Hearing {
         val chunks = (0 until sound.size / 1600).map { sound.copyOfRange(it * 1600, (it + 1) * 1600) }.iterator()
         return Hearing(model) { if (chunks.hasNext()) chunks.next().also { chunksRead++ } else null }
     }
@@ -40,6 +47,22 @@ class HearingTest {
         for (word in listOf("whats", "os", "birds", "house")) assertFalse(word, hearing("not_wake_$word").waitForWake())
     }
 
+    @Test fun `a quiet voice works for waking, commands and scrolling`() {
+        assertTrue(farAway("wake").waitForWake())
+        assertTrue(farAway("wake_british").waitForWake())
+        assertEquals(Heard.Do(Command.Home), farAway("go_home").hearCommand(book, names))
+        assertEquals(Heard.Do(Command.Switch(Switchable.WIFI, false)), farAway("wifi_off").hearCommand(book, names))
+        assertEquals(listOf(Command.ScrollDown), farAway("scroll_down").hearRemote(book, Mode.SCROLL))
+    }
+
+    @Test fun `louder hiss and quiet short words still do nothing`() {
+        assertFalse(farAway("silence").waitForWake())
+        assertEquals(Heard.Unknown, farAway("silence").hearCommand(book, names))
+        for (word in listOf("whats", "os", "birds", "house")) assertFalse(word, farAway("not_wake_$word").waitForWake())
+    }
+
+    @Test fun `heads up with a soft s wakes`() = assertTrue(hearing("wake_soft_s").waitForWake())
+
     @Test fun `a refused word does not hide the real heads up after it`() {
         assertTrue(hearing("wake_british").waitForWake())
         assertTrue(hearing("not_wake_whats", "not_wake_house", "silence", "wake").waitForWake())
@@ -51,7 +74,7 @@ class HearingTest {
     @Test fun `does not wake for other talk or silence`() = assertFalse(hearing("talk", "silence", "nonsense").waitForWake())
 
     @Test fun `hears a command right after waking`() {
-        val hearing = hearing("wake", "go_home")
+        val hearing = hearing("wake", "go_home", "silence") // A real microphone goes on after the last word.
         assertTrue(hearing.waitForWake())
         assertEquals(Heard.Do(Command.Home), hearing.hearCommand(book, names))
     }

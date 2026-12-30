@@ -47,3 +47,8 @@
   bent "what's", "os" and even "heads" into it. It is refused if a similar word is certain, or if nothing sounds like "heads" or "up".
   Measured on 343 false wakes: 84% fewer, and none left for what's, os, birds, house and words. Of 216 real ones, partly with
   heavy noise, 94% still work. A stricter rule removed a few more false wakes, but lost up to a third of the real ones in noise.
+- 1.1.2: the check of 1.1.1 refused the user's own voice too often. Now the sound is brought to an even volume first, for waking and for
+  commands, and "head up", "hats up", "has up", "that's up" and "as up" count too, because that is how the model writes some voices.
+  Measured on 70 new voices and pronunciations, 1.1 / 1.1.1 / 1.1.2: normal 55 / 40 / 49, quiet 28 / 24 / 56, very quiet 21 / 18 / 56.
+  False wakes on 240 similar words: 45 / 8 / 15.
+- The noise filter lets quieter sound through and learns steady noise faster, so a fan still does not keep the speech model busy.

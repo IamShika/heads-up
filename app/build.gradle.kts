@@ -10,8 +10,8 @@ android {
         applicationId = "com.headsup.assistant"
         minSdk = 29
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.1.1"
+        versionCode = 14
+        versionName = "1.1.2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     androidResources { noCompress += "task" }

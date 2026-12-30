@@ -20,4 +20,16 @@ class ListenGateTest {
         assertTrue(othersRecording(listOf(7, 9), ownSession = 7))
         assertTrue(othersRecording(listOf(9), ownSession = null))
     }
+
+    @Test fun `quiet sound gets louder, loud sound does not get distorted, and silence stays silent`() {
+        fun tone(size: Int) = ShortArray(1600) { (size * kotlin.math.sin(it / 5.0)).toInt().toShort() }
+        val quiet = Volume()
+        assertTrue(rms(quiet.even(tone(150))) > 1200)
+        val loud = Volume()
+        loud.even(tone(30_000))
+        assertTrue(rms(loud.even(tone(30_000))) in 2500.0..3500.0)
+        assertEquals(0.0, rms(Volume().even(ShortArray(1600))), 0.0)
+        // After a loud word, the pause behind it is not blown up at once.
+        assertTrue(rms(loud.even(tone(30))) < 100)
+    }
 }

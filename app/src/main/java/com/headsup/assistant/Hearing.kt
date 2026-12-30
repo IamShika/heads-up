@@ -9,6 +9,10 @@ import org.vosk.Recognizer
  * or null when the microphone must stop.
  */
 class Hearing(private val model: Model, private val read: () -> ShortArray?) {
+    private val volume = Volume()
+
+    /** The next sound at an even volume. The detector needs the raw sound instead, or silence would look loud. */
+    private fun listen(): ShortArray? = read()?.let(volume::even)
 
     /** Waits for "heads up". Returns false if the microphone had to stop first. */
     fun waitForWake(): Boolean = recognizer(grammar(listOf(WAKE_PHRASE))).use { recognizer ->
@@ -22,7 +26,7 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
                 recent.clear()
             }
             hearing = sound.isNotEmpty()
-            for (chunk in sound) {
+            for (chunk in sound.map(volume::even)) {
                 recent.keep(chunk)
                 if (WAKE_PHRASE !in recognizer.hear(chunk)) continue
                 if (reallyWake(recent) ?: return false) return true
@@ -44,11 +48,11 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
      * The rule was measured with 50 computer voices, see docs/decisions.md.
      */
     private fun reallyWake(recent: ArrayDeque<ShortArray>): Boolean? {
-        repeat(MORE_SOUND) { recent.keep(read() ?: return null) }
+        repeat(MORE_SOUND) { recent.keep(listen() ?: return null) }
         val words = recognizer(grammar(listOf(WAKE_PHRASE) + SIMILAR)).use { recognizer ->
             recent.flatMap { if (recognizer.acceptWaveForm(it, it.size)) sureWordsIn(recognizer.result) else emptyList() } + sureWordsIn(recognizer.finalResult)
         }
-        if (words.zipWithNext().any { (one, two) -> "${one.first} ${two.first}" == WAKE_PHRASE }) return true
+        if (words.zipWithNext().any { (one, two) -> one.first in ALMOST_HEADS && two.first == "up" }) return true
         // In noise, the real phrase often comes out as only one of these.
         return words.isEmpty() || words.none { it.second >= SURE } && words.any { it.first in listOf("heads", "head", "up") }
     }
@@ -63,7 +67,7 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         val heard = recognizer(book.commandGrammar(names)).use { recognizer ->
             var words = emptyList<Word>()
             while (words.all { it.text == UNKNOWN_WORD }) {
-                val chunk = read() ?: return null
+                val chunk = listen() ?: return null
                 sound += chunk
                 if (recognizer.acceptWaveForm(chunk, chunk.size)) {
                     words = wordsIn(recognizer.result)
@@ -88,7 +92,7 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
     fun hearChoice(stillOpen: () -> Boolean): String? = recognizer(grammar(CHOICES)).use { recognizer ->
         repeat(CHOICE_WINDOW) {
             if (!stillOpen()) return null
-            val chunk = read() ?: return null
+            val chunk = listen() ?: return null
             if (recognizer.acceptWaveForm(chunk, chunk.size)) textIn(recognizer.result).takeIf { it in CHOICES }?.let { return it }
         }
         textIn(recognizer.finalResult).takeIf { it in CHOICES }
@@ -107,7 +111,7 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
             if (!stillOn()) return null
             val sound = detector.accept(read() ?: return null)
             val texts = mutableListOf<String>()
-            for (chunk in sound) {
+            for (chunk in sound.map(volume::even)) {
                 recent.keep(chunk)
                 if (recognizer.acceptWaveForm(chunk, chunk.size)) texts += textIn(recognizer.result)
                 else if (WAKE_PHRASE in JSONObject(recognizer.partialResult).optString("partial")) {
@@ -135,7 +139,7 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
     /** Writes down what is said, with every word allowed. Null if nothing was heard, or the microphone had to stop. */
     fun hearPhrase(): String? = Recognizer(model, SAMPLE_RATE).use { recognizer ->
         repeat(COMMAND_WINDOW + CHUNKS_TO_FINISH) { i ->
-            val chunk = read() ?: return null
+            val chunk = listen() ?: return null
             if (recognizer.acceptWaveForm(chunk, chunk.size)) textIn(recognizer.result).ifBlank { null }?.let { return it }
             else if (i >= COMMAND_WINDOW && recognizer.nothingYet()) return null
         }
@@ -178,6 +182,8 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         private const val LOOK_BACK = 25
         private const val MORE_SOUND = 2
         private const val SURE = 0.995
+        /** How the model writes "heads" for some voices and accents. */
+        private val ALMOST_HEADS = setOf("heads", "head", "hats", "has", "that's", "as")
         private val SIMILAR = listOf("heads", "up", "head", "what's", "has", "hats", "as", "it's", "that's", "let's",
             "pets", "house", "words", "yes", "hits", "os")
         private val CHOICES = listOf("one", "two", "three", "none")

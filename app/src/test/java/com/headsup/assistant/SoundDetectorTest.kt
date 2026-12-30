@@ -12,7 +12,13 @@ class SoundDetectorTest {
 
     @Test fun `silence and faint noise are skipped`() {
         assertEquals(0, passed(level = 0, times = 50))
-        assertEquals(0, passed(level = 100, times = 50))
+        assertEquals(0, passed(level = 50, times = 50))
+    }
+
+    @Test fun `a quiet voice gets through, but the same level as a steady noise is dropped within two seconds`() {
+        assertTrue(passed(level = 100, times = 1) > 0)
+        passed(level = 100, times = 20)
+        assertEquals(0, passed(level = 100, times = 20))
     }
 
     @Test fun `sound brings the half second before it, in order`() {
