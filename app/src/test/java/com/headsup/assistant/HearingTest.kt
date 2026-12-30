@@ -47,6 +47,10 @@ class HearingTest {
         for (word in listOf("whats", "os", "birds", "house")) assertFalse(word, hearing("not_wake_$word").waitForWake())
     }
 
+    @Test fun `Thai words that sound like parts of it do not wake`() {
+        for (word in listOf("head", "kham_sap", "pha_sap")) assertFalse(word, hearing("not_wake_$word").waitForWake())
+    }
+
     @Test fun `a quiet voice works for waking, commands and scrolling`() {
         assertTrue(farAway("wake").waitForWake())
         assertTrue(farAway("wake_british").waitForWake())

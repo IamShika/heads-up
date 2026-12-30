@@ -57,3 +57,7 @@
   Everyday sentences that wake it, of 520, many of them with "up": 81 in 1.1, 23 in 1.1.2, 32 now.
   A rule that allowed nothing at all around the phrase looked best, but heard only 1 of 17 calls right after other talk.
   The recordings are private and not in this project.
+- 1.1.4: Thai words woke it. เห็ด and เผ็ด sound like "head", and the last part of โทรศัพท์, คำศัพท์ and ผ้าซับ sounds like "up". One unsure "head" alone no longer
+  counts, only an unsure "up" does, and the check now also knows "comes", "pass", "toss" and "does". Measured on a recording of 66 Thai and English
+  sounds in 7 conditions, false wakes went from 73 to 10 of 462, all 10 from the words that end like "sap". The 17 real calls still work, and noisy ones did not get worse.
+  Everyday sentences that wake it, of 520: 27, was 32.

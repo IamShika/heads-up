@@ -57,8 +57,8 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
             // People do say "it's up to you", so a doubtful form counts only if nothing follows it.
             if (words[i].first == "up" && (before in HEADS || before in DOUBTFUL && i == words.lastIndex)) return true
         }
-        // In noise, the real phrase often comes out as only one of these.
-        return words.isEmpty() || words.none { it.second >= SURE } && words.any { (it.first in HEADS || it.first == "up") }
+        // In noise, only the "up" may be left of the real phrase. "Head" alone is not enough: it is a word, and เห็ด sounds the same.
+        return words.none { it.second >= SURE } && words.any { it.first == "up" }
     }
 
     /** What was heard last, for the setup screen. */
@@ -190,7 +190,8 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         /** How the model also writes "heads" for some voices and accents. "What's" is not one of them. */
         private val DOUBTFUL = setOf("hats", "has", "that's", "as", "it's", "hits")
         private val SIMILAR = listOf("heads", "up", "head", "what's", "has", "hats", "as", "it's", "that's", "let's",
-            "pets", "house", "words", "yes", "hits", "os")
+            "pets", "house", "words", "yes", "hits", "os",
+            "comes", "pass", "toss", "does") // The last line is what the model hears in โทรศัพท์, คำศัพท์ and ผ้าซับ.
         private val CHOICES = listOf("one", "two", "three", "none")
     }
 }
