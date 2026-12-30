@@ -52,9 +52,13 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         val words = recognizer(grammar(listOf(WAKE_PHRASE) + SIMILAR)).use { recognizer ->
             recent.flatMap { if (recognizer.acceptWaveForm(it, it.size)) sureWordsIn(recognizer.result) else emptyList() } + sureWordsIn(recognizer.finalResult)
         }
-        if (words.zipWithNext().any { (one, two) -> one.first in ALMOST_HEADS && two.first == "up" }) return true
+        for (i in 1..words.lastIndex) {
+            val before = words[i - 1].first
+            // People do say "it's up to you", so a doubtful form counts only if nothing follows it.
+            if (words[i].first == "up" && (before in HEADS || before in DOUBTFUL && i == words.lastIndex)) return true
+        }
         // In noise, the real phrase often comes out as only one of these.
-        return words.isEmpty() || words.none { it.second >= SURE } && words.any { it.first in listOf("heads", "head", "up") }
+        return words.isEmpty() || words.none { it.second >= SURE } && words.any { (it.first in HEADS || it.first == "up") }
     }
 
     /** What was heard last, for the setup screen. */
@@ -182,8 +186,9 @@ class Hearing(private val model: Model, private val read: () -> ShortArray?) {
         private const val LOOK_BACK = 25
         private const val MORE_SOUND = 2
         private const val SURE = 0.995
-        /** How the model writes "heads" for some voices and accents. */
-        private val ALMOST_HEADS = setOf("heads", "head", "hats", "has", "that's", "as")
+        private val HEADS = setOf("heads", "head")
+        /** How the model also writes "heads" for some voices and accents. "What's" is not one of them. */
+        private val DOUBTFUL = setOf("hats", "has", "that's", "as", "it's", "hits")
         private val SIMILAR = listOf("heads", "up", "head", "what's", "has", "hats", "as", "it's", "that's", "let's",
             "pets", "house", "words", "yes", "hits", "os")
         private val CHOICES = listOf("one", "two", "three", "none")

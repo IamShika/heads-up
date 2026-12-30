@@ -61,6 +61,11 @@ class HearingTest {
         for (word in listOf("whats", "os", "birds", "house")) assertFalse(word, farAway("not_wake_$word").waitForWake())
     }
 
+    @Test fun `a voice that the model writes as it's up wakes, but not in the middle of a sentence`() {
+        assertTrue(hearing("wake_like_its_up").waitForWake())
+        assertFalse(hearing("not_wake_up_to_you").waitForWake())
+    }
+
     @Test fun `heads up with a soft s wakes`() = assertTrue(hearing("wake_soft_s").waitForWake())
 
     @Test fun `a refused word does not hide the real heads up after it`() {

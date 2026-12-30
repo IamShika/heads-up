@@ -52,3 +52,8 @@
   Measured on 70 new voices and pronunciations, 1.1 / 1.1.1 / 1.1.2: normal 55 / 40 / 49, quiet 28 / 24 / 56, very quiet 21 / 18 / 56.
   False wakes on 240 similar words: 45 / 8 / 15.
 - The noise filter lets quieter sound through and learns steady noise faster, so a fan still does not keep the speech model busy.
+- 1.1.3: tuned with 17 real calls from the user, who spoke from 0.7 to 5 meters away. The model wrote 6 of them as "it's up" or "hits up", and the
+  check refused those. Now they count, but only if nothing follows, because people say "it's up to you". Heard: 11 of 17 before, 17 of 17 now.
+  Everyday sentences that wake it, of 520, many of them with "up": 81 in 1.1, 23 in 1.1.2, 32 now.
+  A rule that allowed nothing at all around the phrase looked best, but heard only 1 of 17 calls right after other talk.
+  The recordings are private and not in this project.
